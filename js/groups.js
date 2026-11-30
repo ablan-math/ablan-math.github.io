@@ -10,7 +10,7 @@ window.initGroups = function (TG) {
   var ROLE_ICON = { 'قائد': '👑', 'متحدث': '🎤', 'مقرر': '✍️', 'ضابط الوقت': '⏱️', 'مدقق': '🔍' };
   var DEF_ROLES = ['قائد', 'متحدث', 'مقرر', 'ضابط الوقت', 'مدقق'];
 
-  var S = null, CLS = '', roster = [], saveTimer = null, edOk = null, tool = null, sel = null, roleSel = 0, scoring = true, scoreTarget = null;
+  var S = null, CLS = '', roster = [], saveTimer = null, edOk = null, tool = null, sel = null, roleSel = 0, scoring = true, scoreTarget = null, scoreDone = null, tasksUi = null;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(v) { return String(Math.round(v * 100) / 100); }
@@ -123,7 +123,7 @@ window.initGroups = function (TG) {
     '<button class="gp-btn" id="gpSwap" type="button">🔄 تعديل الأفراد</button>' +
     '<button class="gp-btn" id="gpAdd" type="button">+ مجموعة</button>' +
     '<button class="gp-btn" id="gpCfg" type="button">⚙ المعاملات والأدوار</button>' +
-    '<div class="gp-tabs" id="gpTabs"><button data-v="cards" type="button">بطاقات</button><button data-v="tables" type="button">طاولات</button><button data-v="points" type="button">النقاط</button></div>' +
+    '<div class="gp-tabs" id="gpTabs"><button data-v="cards" type="button">بطاقات</button><button data-v="tables" type="button">طاولات</button><button data-v="points" type="button">النقاط</button><button data-v="tasks" type="button">📝 المهام</button></div>' +
     '<label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="gpShowCf"> إظهار المعامل</label>' +
     '<button class="gp-btn" id="gpWb" type="button">🖥 وضع السبورة</button>' +
     '<span class="gp-st" id="gpSt"></span></div>' +
@@ -163,6 +163,7 @@ window.initGroups = function (TG) {
 
   // ===== التحميل =====
   function load() {
+    if (tasksUi) tasksUi.reset();
     CLS = clsSel.value; S = null; roster = []; tool = null; sel = null;
     $('gpLeadM').classList.remove('on'); $('gpSwap').classList.remove('on');
     $('gpBody').innerHTML = '<div class="gp-empty">جارٍ التحميل…</div>'; setSt('');
@@ -242,6 +243,7 @@ window.initGroups = function (TG) {
   }
   function render() {
     var b = $('gpBody');
+    if (S.view === 'tasks' && tasksUi) { b.innerHTML = tasksUi.view(); return; }
     if (!S.groups.length && !S.free.length) {
       b.innerHTML = '<div class="gp-empty">لا توجد مجموعات لهذا الفصل بعد.<br>اختر عدد المجموعات ثم اضغط «توزيع تلقائي» (يوزّع الطلاب بالتوازن من درجات الفترة)، أو أضف مجموعات وأعضاء يدويًا.</div>';
       return;
@@ -348,13 +350,13 @@ window.initGroups = function (TG) {
   function groupOptions(sel) { return '<option value="-1"' + (sel < 0 ? ' selected' : '') + '>الطلاب المتبقون (بلا مجموعة)</option>' + S.groups.map(function (g, i) { return '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join(''); }
 
   // لوحة رصد الدرجة: ضغطة على الرقم تحتسبه مباشرة. في وضع السبورة لا يظهر المعامل أمام الطلاب.
-  function scoreMember(gi, mi) {
+  function scoreMember(gi, mi, done) {
     var m = L(gi)[mi], board = $('gpBox').classList.contains('gp-wb');
     var keys = [0.5, 1, 2, 3, 4, 5, 10, -1].map(function (v) { return '<button type="button" data-sv="' + v + '"' + (v < 0 ? ' class="neg"' : '') + '>' + (v < 0 ? '−1' : v) + '</button>'; }).join('');
     openEd(m.name, (board ? '' : '<div style="font-size:12px;color:var(--muted);font-weight:700">معامله ×' + coef(m) + ' — رصيده ' + fmt(m.pts || 0) + ' نقطة</div>') +
       '<div class="gp-keys">' + keys + '</div>' +
       '<div class="gp-row"><input id="gpf-sc" type="number" step="0.25" placeholder="درجة أخرى"><button type="button" class="gp-btn pri" data-sv="custom" style="flex:0 0 90px">رصد</button></div>', []);
-    scoreTarget = m;
+    scoreTarget = m; scoreDone = done || null;
   }
   function editMember(gi, mi) {
     var m = L(gi)[mi];
@@ -419,6 +421,7 @@ window.initGroups = function (TG) {
   $('gpBody').addEventListener('click', function (e) {
     var t = e.target.closest('[data-a]'); if (!t || !S) return;
     var a = t.getAttribute('data-a'), gi = parseInt(t.getAttribute('data-g'), 10), mi = parseInt(t.getAttribute('data-i'), 10);
+    if (a.indexOf('t-') === 0) { if (tasksUi) tasksUi.click(a, t); return; }
     var inPts = S.view === 'points';
     if ($('gpBox').classList.contains('gp-wb') && !inPts) { if (a === 'em' && scoring) scoreMember(gi, mi); return; }
     if (a === 'rs') { roleSel = mi; render(); }
@@ -434,11 +437,12 @@ window.initGroups = function (TG) {
     var b = e.target.closest('[data-sv]'); if (!b || !scoreTarget) return;
     var v = b.getAttribute('data-sv'), raw = parseFloat(v === 'custom' ? val('gpf-sc') : v);
     if (!isFinite(raw) || !raw) { $('gpf-sc').focus(); return; }
-    var m = scoreTarget; closeEd(); addScore(m, raw);
+    var m = scoreTarget, done = scoreDone; closeEd(); addScore(m, raw); if (done) done();
   });
   function setScoring(on) { scoring = on; $('gpScore').classList.toggle('on', on); $('gpBox').classList.toggle('gp-entry', on); }
   $('gpScore').addEventListener('click', function () { setScoring(!scoring); });
   $('gpUndoB').addEventListener('click', function () { if (S) undo(); });
+  $('gpBody').addEventListener('change', function (e) { if (S && S.view === 'tasks' && tasksUi) tasksUi.change(e.target); });
   $('gpEdBtns').addEventListener('click', function (e) {
     var b = e.target.closest('[data-b]'); if (!b || !edOk) return;
     var f = edOk[parseInt(b.getAttribute('data-b'), 10)]; if (f && f.f) f.f();
@@ -473,6 +477,11 @@ window.initGroups = function (TG) {
   function close() { modal.classList.remove('open'); $('gpBox').classList.remove('gp-wb'); }
   $('gpClose').addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+
+  if (window.GroupTasks) tasksUi = window.GroupTasks({
+    state: function () { return S; }, save: save, render: render, esc: esc, dn: dn, level: level,
+    color: function (g) { return COLORS[g.c % 7]; }, score: scoreMember
+  });
 
   $('groupsBtn').addEventListener('click', function () {
     clsSel.value = TG.classSel.value;

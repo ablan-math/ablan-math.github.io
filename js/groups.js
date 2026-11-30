@@ -10,7 +10,7 @@ window.initGroups = function (TG) {
   var ROLE_ICON = { 'قائد': '👑', 'متحدث': '🎤', 'مقرر': '✍️', 'ضابط الوقت': '⏱️', 'مدقق': '🔍' };
   var DEF_ROLES = ['قائد', 'متحدث', 'مقرر', 'ضابط الوقت', 'مدقق'];
 
-  var S = null, CLS = '', roster = [], saveTimer = null, edOk = null, tool = null, sel = null, roleSel = 0;
+  var S = null, CLS = '', roster = [], saveTimer = null, edOk = null, tool = null, sel = null, roleSel = 0, scoring = true, scoreTarget = null;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(v) { return String(Math.round(v * 100) / 100); }
@@ -27,6 +27,25 @@ window.initGroups = function (TG) {
     if (m.sc === null || m.sc === undefined) return 2;
     var c = S.cfg.cut;
     return m.sc >= c[0] ? 1 : m.sc >= c[1] ? 2 : m.sc >= c[2] ? 3 : 4;
+  }
+  // مجموع المجموعة = مجموع نقاط أفرادها + النقاط الإضافية للمجموعة
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function total(g) { return r2(g.m.reduce(function (t, m) { return t + (m.pts || 0); }, g.pts || 0)); }
+  function allMembers() { return S.groups.reduce(function (a, g) { return a.concat(g.m); }, S.free.slice()); }
+  // raw = درجة الإجابة كما رصدها المعلم، والمحتسب = raw × معامل الطالب
+  function addScore(m, raw) {
+    var w = r2(raw * coef(m));
+    m.pts = r2((m.pts || 0) + w); m.raw = r2((m.raw || 0) + raw);
+    S.log.push({ sid: m.id, raw: raw, p: w });
+    save(); render();
+  }
+  function undo() {
+    var l = S.log.pop(); if (!l) return;
+    if (l.sid !== undefined) {
+      var m = allMembers().filter(function (x) { return String(x.id) === String(l.sid); })[0];
+      if (m) { m.pts = r2((m.pts || 0) - l.p); m.raw = r2((m.raw || 0) - l.raw); }
+    } else if (S.groups[l.g]) S.groups[l.g].pts = r2(S.groups[l.g].pts - l.p);
+    save(); render();
   }
   function coef(m) { return S.cfg.coef[level(m) - 1] || 1; }
   function roleIcon(r) { return r ? (ROLE_ICON[r] || '▪') : ''; }
@@ -83,7 +102,9 @@ window.initGroups = function (TG) {
     '.gp-empty{text-align:center;color:var(--muted);padding:40px 10px;font-weight:700;line-height:2}' +
     '.gp-fm{display:flex;flex-direction:column;gap:10px}.gp-fm label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:var(--muted)}' +
     '.gp-row{display:flex;gap:8px}.gp-row>*{flex:1}' +
-    '.gp-wb .gp-tools{display:none}.gp-wb .gp-gn{font-size:24px}.gp-wb .gp-m{font-size:20px;padding:9px 2px}.gp-wb .gp-pts{font-size:32px}.gp-wb .gp-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.gp-wb .gp-cf{display:none}' +
+    '.gp-wb .gp-tools{display:none}.gp-wb .gp-gn{font-size:24px}.gp-wb .gp-m{font-size:20px;padding:9px 2px}.gp-wb .gp-pts{font-size:32px}.gp-wb .gp-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.gp-wb .gp-cf{display:none}.gp-wb .gp-free,.gp-wb .gp-pin,.gp-wb .gp-hint{display:none}.gp-wb.gp-entry .gp-m:hover,.gp-wb.gp-entry .gp-seat:hover{background:#ccfbf1;border-radius:10px}.gp-wb .gp-mp{font-size:18px}' +
+    '.gp-mp{font-size:12px;font-weight:800;color:#0f766e;background:#ccfbf1;border-radius:8px;padding:0 7px}' +
+    '.gp-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.gp-keys button{font-family:inherit;font-size:24px;font-weight:800;padding:14px 0;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}.gp-keys button.neg{color:#b3263e}' +
     '.gp-wbx{display:none}.gp-wb .gp-wbx{display:inline-block}';
   document.head.appendChild(css);
 
@@ -91,7 +112,7 @@ window.initGroups = function (TG) {
   modal.id = 'gpModal'; modal.className = 'modal';
   modal.innerHTML =
     '<div class="gp-box" id="gpBox">' +
-    '<div class="gp-head"><h3>👥 مجموعات التعلم</h3><button class="gp-btn gp-wbx" id="gpWbOff" type="button">خروج من وضع السبورة</button><button class="gp-x" id="gpClose" type="button">✕</button></div>' +
+    '<div class="gp-head"><h3>👥 مجموعات التعلم</h3><button class="gp-btn gp-wbx on" id="gpScore" type="button">✏️ رصد الدرجات</button><button class="gp-btn gp-wbx" id="gpUndoB" type="button">↶ تراجع</button><button class="gp-btn gp-wbx" id="gpWbOff" type="button">خروج من وضع السبورة</button><button class="gp-x" id="gpClose" type="button">✕</button></div>' +
     '<div class="gp-tools" id="gpTools">' +
     '<label>الفصل<select id="gpClass"></select></label>' +
     '<label>درجات الفترة<select id="gpPer"><option value="1">الأولى (النصفي)</option><option value="2">الثانية (النهائي)</option></select></label>' +
@@ -179,6 +200,7 @@ window.initGroups = function (TG) {
     var lv = level(m), ld = m.role && m.role === S.cfg.roles[0];
     return '<div class="gp-m' + (ld ? ' ld' : '') + (isSel(gi, mi) ? ' gp-sel' : '') + '" data-a="em" data-g="' + gi + '" data-i="' + mi + '"><span class="gp-ri">' + roleIcon(m.role) + '</span><span class="gp-mn">' + esc(dn(m.name)) + '</span>' +
       (m.role ? '<span class="gp-rl">' + esc(m.role) + '</span>' : '') +
+      (m.pts ? '<span class="gp-mp">' + fmt(m.pts) + '</span>' : '') +
       (S.showCoef ? '<span class="gp-cf l' + lv + '" title="' + LEVELS[lv - 1] + '">×' + coef(m) + '</span>' : '') + '</div>';
   }
   function pinBtn(gi, g, extra) {
@@ -193,29 +215,29 @@ window.initGroups = function (TG) {
   function vCards() {
     return '<div class="gp-grid">' + freeCard() + S.groups.map(function (g, gi) {
       var c = COLORS[g.c % 7];
-      return '<div class="gp-card' + (g.pin ? ' pinned' : '') + '"><div class="gp-ch" style="background:' + c[0] + ';color:' + c[1] + '" data-a="eg" data-g="' + gi + '"><span class="gp-gn">' + esc(g.name) + ' ' + pinBtn(gi, g) + '</span><span class="gp-pts">' + fmt(g.pts) + '<small>نقطة</small></span></div>' +
+      return '<div class="gp-card' + (g.pin ? ' pinned' : '') + '"><div class="gp-ch" style="background:' + c[0] + ';color:' + c[1] + '" data-a="eg" data-g="' + gi + '"><span class="gp-gn">' + esc(g.name) + ' ' + pinBtn(gi, g) + '</span><span class="gp-pts">' + fmt(total(g)) + '<small>نقطة</small></span></div>' +
         '<div class="gp-cb">' + (g.m.length ? g.m.map(function (m, mi) { return memberRow(gi, mi, m); }).join('') : '<div class="gp-none">لا يوجد أعضاء</div>') + '</div></div>';
     }).join('') + '</div>';
   }
   function vTables() {
     return '<div class="gp-tbls">' + (S.free.length ? '<div class="gp-tb" style="width:250px;height:auto">' + freeCard() + '</div>' : '') + S.groups.map(function (g, gi) {
       var c = COLORS[g.c % 7], n = g.m.length, R = n > 6 ? 104 : 98;
-      var h = '<div class="gp-tb">' + pinBtn(gi, g, 'position:absolute;left:4px;top:4px;z-index:3') + '<div class="gp-ctr" data-a="eg" data-g="' + gi + '" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(g.name) + '<b>' + fmt(g.pts) + '</b></div>';
+      var h = '<div class="gp-tb">' + pinBtn(gi, g, 'position:absolute;left:4px;top:4px;z-index:3') + '<div class="gp-ctr" data-a="eg" data-g="' + gi + '" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(g.name) + '<b>' + fmt(total(g)) + '</b></div>';
       g.m.forEach(function (m, mi) {
         var a = -Math.PI / 2 + mi * 2 * Math.PI / Math.max(n, 1), x = 125 + R * Math.cos(a) - 42, y = 125 + R * Math.sin(a) - 12, ld = m.role && m.role === S.cfg.roles[0];
-        h += '<span class="gp-seat' + (ld ? ' ld' : '') + (isSel(gi, mi) ? ' gp-sel' : '') + '" data-a="em" data-g="' + gi + '" data-i="' + mi + '" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;' + (ld ? 'border-color:' + c[1] : '') + '" title="' + esc(m.name + (m.role ? ' — ' + m.role : '')) + '">' + (m.role ? roleIcon(m.role) + ' ' : '') + esc(dn(m.name)) + '</span>';
+        h += '<span class="gp-seat' + (ld ? ' ld' : '') + (isSel(gi, mi) ? ' gp-sel' : '') + '" data-a="em" data-g="' + gi + '" data-i="' + mi + '" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;' + (ld ? 'border-color:' + c[1] : '') + '" title="' + esc(m.name + (m.role ? ' — ' + m.role : '')) + '">' + (m.role ? roleIcon(m.role) + ' ' : '') + esc(dn(m.name)) + (m.pts ? ' <b>' + fmt(m.pts) + '</b>' : '') + '</span>';
       });
       return h + '</div>';
     }).join('') + '</div>';
   }
   function vPoints() {
-    var h = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span style="font-size:12px;color:var(--muted);font-weight:700;flex:1">اضغط اسم الطالب بعد إجابته: تُضاف نقاطه × معامله إلى مجموعته</span>' +
+    var h = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span style="font-size:12px;color:var(--muted);font-weight:700;flex:1">اضغط اسم الطالب وأدخل درجة إجابته: تُضرب في معامله وتُحسب له ولمجموعته</span>' +
       '<button class="gp-btn" data-a="undo" type="button">↶ تراجع' + (S.log.length ? ' (' + S.log.length + ')' : '') + '</button></div>';
     return h + S.groups.map(function (g, gi) {
       var c = COLORS[g.c % 7];
       return '<div class="gp-pg"><div class="gp-ph"><span class="gp-gn" style="color:' + c[1] + '">' + esc(g.name) + '</span>' +
-        '<button class="gp-btn" data-a="gm" data-g="' + gi + '" type="button">−1</button><span class="gp-pts" style="color:' + c[1] + '">' + fmt(g.pts) + '</span><button class="gp-btn" data-a="gp" data-g="' + gi + '" type="button">+1</button></div>' +
-        g.m.map(function (m, mi) { return '<button class="gp-pb" data-a="pt" data-g="' + gi + '" data-i="' + mi + '" type="button">' + esc(dn(m.name)) + '<b>+' + coef(m) + '</b></button>'; }).join('') + '</div>';
+        '<button class="gp-btn" data-a="gm" data-g="' + gi + '" type="button">−1</button><span class="gp-pts" style="color:' + c[1] + '">' + fmt(total(g)) + '</span><button class="gp-btn" data-a="gp" data-g="' + gi + '" type="button">+1</button></div>' +
+        g.m.map(function (m, mi) { return '<button class="gp-pb" data-a="pt" data-g="' + gi + '" data-i="' + mi + '" type="button">' + esc(dn(m.name)) + '<b>' + fmt(m.pts || 0) + '</b></button>'; }).join('') + '</div>';
     }).join('');
   }
   function render() {
@@ -321,10 +343,19 @@ window.initGroups = function (TG) {
     edOk = buttons;
     ed.classList.add('open');
   }
-  function closeEd() { ed.classList.remove('open'); edOk = null; }
+  function closeEd() { ed.classList.remove('open'); edOk = null; scoreTarget = null; }
   function val(id) { return $(id).value; }
   function groupOptions(sel) { return '<option value="-1"' + (sel < 0 ? ' selected' : '') + '>الطلاب المتبقون (بلا مجموعة)</option>' + S.groups.map(function (g, i) { return '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join(''); }
 
+  // لوحة رصد الدرجة: ضغطة على الرقم تحتسبه مباشرة. في وضع السبورة لا يظهر المعامل أمام الطلاب.
+  function scoreMember(gi, mi) {
+    var m = L(gi)[mi], board = $('gpBox').classList.contains('gp-wb');
+    var keys = [0.5, 1, 2, 3, 4, 5, 10, -1].map(function (v) { return '<button type="button" data-sv="' + v + '"' + (v < 0 ? ' class="neg"' : '') + '>' + (v < 0 ? '−1' : v) + '</button>'; }).join('');
+    openEd(m.name, (board ? '' : '<div style="font-size:12px;color:var(--muted);font-weight:700">معامله ×' + coef(m) + ' — رصيده ' + fmt(m.pts || 0) + ' نقطة</div>') +
+      '<div class="gp-keys">' + keys + '</div>' +
+      '<div class="gp-row"><input id="gpf-sc" type="number" step="0.25" placeholder="درجة أخرى"><button type="button" class="gp-btn pri" data-sv="custom" style="flex:0 0 90px">رصد</button></div>', []);
+    scoreTarget = m;
+  }
   function editMember(gi, mi) {
     var m = L(gi)[mi];
     var roles = '<option value="">بدون دور</option>' + S.cfg.roles.map(function (r) { return '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('');
@@ -333,10 +364,12 @@ window.initGroups = function (TG) {
     openEd(m.name, (m.cu ? '<label>الاسم<input id="gpf-name" value="' + esc(m.name) + '"></label>' : '<div style="font-size:12px;color:var(--muted);font-weight:700">' + info + '</div>') +
       '<label>الدور<select id="gpf-role">' + roles + '</select></label>' +
       '<label>المستوى (يحدد المعامل)<select id="gpf-lv">' + lv + '</select></label>' +
-      '<label>المجموعة<select id="gpf-g">' + groupOptions(gi) + '</select></label>',
+      '<label>المجموعة<select id="gpf-g">' + groupOptions(gi) + '</select></label>' +
+      '<label>نقاط الطالب المحتسبة (للتصحيح)<input id="gpf-mp" type="number" step="0.5" value="' + (m.pts || 0) + '"></label>',
       [{ t: 'حفظ', cls: 'pri', f: function () {
         if (m.cu && val('gpf-name').trim()) m.name = val('gpf-name').trim();
         m.role = val('gpf-role'); m.ov = val('gpf-lv') ? parseInt(val('gpf-lv'), 10) : null;
+        m.pts = parseFloat(val('gpf-mp')) || 0;
         var ng = parseInt(val('gpf-g'), 10);
         if (ng !== gi) { L(gi).splice(mi, 1); L(ng).push(m); oneLeader(ng, m); }
         closeEd(); save(); render();
@@ -347,7 +380,7 @@ window.initGroups = function (TG) {
     var g = S.groups[gi];
     var colors = COLOR_NAMES.map(function (t, i) { return '<option value="' + i + '"' + (g.c % 7 === i ? ' selected' : '') + '>' + t + '</option>'; }).join('');
     openEd('المجموعة', '<label>الاسم<input id="gpf-name" value="' + esc(g.name) + '"></label>' +
-      '<div class="gp-row"><label>اللون<select id="gpf-c">' + colors + '</select></label><label>النقاط<input id="gpf-p" type="number" step="0.5" value="' + g.pts + '"></label></div>' +
+      '<div class="gp-row"><label>اللون<select id="gpf-c">' + colors + '</select></label><label>نقاط إضافية للمجموعة<input id="gpf-p" type="number" step="0.5" value="' + g.pts + '"></label></div>' +
       '<label>إضافة عضو بالاسم (من خارج الفصل أو يدويًا)<input id="gpf-new" placeholder="اتركه فارغًا إن لم ترد الإضافة"></label>',
       [{ t: 'حفظ', cls: 'pri', f: function () {
         g.name = val('gpf-name').trim() || g.name; g.c = parseInt(val('gpf-c'), 10) || 0; g.pts = parseFloat(val('gpf-p')) || 0;
@@ -374,6 +407,11 @@ window.initGroups = function (TG) {
         c.roles = val('gpf-roles').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
         S.groups.forEach(function (g) { g.m.forEach(function (m) { if (m.role && c.roles.indexOf(m.role) < 0) m.role = ''; }); });
         closeEd(); save(); render();
+      } }, { t: 'تصفير كل النقاط', cls: 'dng', f: function () {
+        if (!confirm('تصفير نقاط جميع الطلاب والمجموعات في هذا الفصل؟ لا يمكن التراجع.')) return;
+        S.groups.forEach(function (g) { g.pts = 0; });
+        allMembers().forEach(function (m) { delete m.pts; delete m.raw; });
+        S.log = []; closeEd(); save(); render();
       } }]);
   }
 
@@ -382,20 +420,25 @@ window.initGroups = function (TG) {
     var t = e.target.closest('[data-a]'); if (!t || !S) return;
     var a = t.getAttribute('data-a'), gi = parseInt(t.getAttribute('data-g'), 10), mi = parseInt(t.getAttribute('data-i'), 10);
     var inPts = S.view === 'points';
+    if ($('gpBox').classList.contains('gp-wb') && !inPts) { if (a === 'em' && scoring) scoreMember(gi, mi); return; }
     if (a === 'rs') { roleSel = mi; render(); }
     else if (a === 'em') { if (tool === 'role') pickRole(gi, mi); else if (tool === 'swap') swapPick(gi, mi); else editMember(gi, mi); }
     else if (a === 'pin') { var pg = S.groups[gi]; pg.pin = !pg.pin; save(); render(); }
     else if (a === 'eg') { if (tool === 'swap' && !inPts) moveSel(gi); else if (tool !== 'role' && gi >= 0) editGroup(gi); }
-    else if (a === 'pt') {
-      var m = S.groups[gi].m[mi], p = coef(m);
-      S.groups[gi].pts += p; S.log.push({ g: gi, p: p }); save(); render();
-    } else if (a === 'gp') { S.groups[gi].pts += 1; S.log.push({ g: gi, p: 1 }); save(); render(); }
+    else if (a === 'pt') scoreMember(gi, mi);
+    else if (a === 'gp') { S.groups[gi].pts += 1; S.log.push({ g: gi, p: 1 }); save(); render(); }
     else if (a === 'gm') { S.groups[gi].pts -= 1; S.log.push({ g: gi, p: -1 }); save(); render(); }
-    else if (a === 'undo') {
-      var l = S.log.pop(); if (l && S.groups[l.g]) S.groups[l.g].pts -= l.p;
-      save(); render();
-    }
+    else if (a === 'undo') undo();
   });
+  $('gpEdB').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sv]'); if (!b || !scoreTarget) return;
+    var v = b.getAttribute('data-sv'), raw = parseFloat(v === 'custom' ? val('gpf-sc') : v);
+    if (!isFinite(raw) || !raw) { $('gpf-sc').focus(); return; }
+    var m = scoreTarget; closeEd(); addScore(m, raw);
+  });
+  function setScoring(on) { scoring = on; $('gpScore').classList.toggle('on', on); $('gpBox').classList.toggle('gp-entry', on); }
+  $('gpScore').addEventListener('click', function () { setScoring(!scoring); });
+  $('gpUndoB').addEventListener('click', function () { if (S) undo(); });
   $('gpEdBtns').addEventListener('click', function (e) {
     var b = e.target.closest('[data-b]'); if (!b || !edOk) return;
     var f = edOk[parseInt(b.getAttribute('data-b'), 10)]; if (f && f.f) f.f();
@@ -418,7 +461,11 @@ window.initGroups = function (TG) {
     S.n = S.groups.length; syncUi(); save(); render();
   });
   $('gpCfg').addEventListener('click', function () { if (S) editCfg(); });
-  $('gpWb').addEventListener('click', function () { $('gpBox').classList.add('gp-wb'); });
+  $('gpWb').addEventListener('click', function () {
+    if (!S) return;
+    tool = null; sel = null; $('gpLeadM').classList.remove('on'); $('gpSwap').classList.remove('on');
+    $('gpBox').classList.add('gp-wb'); setScoring(true); render();
+  });
   $('gpWbOff').addEventListener('click', function () { $('gpBox').classList.remove('gp-wb'); });
   clsSel.addEventListener('change', load);
   $('gpPer').addEventListener('change', load);

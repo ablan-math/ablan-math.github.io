@@ -478,8 +478,41 @@ window.initGroups = function (TG) {
   $('gpClose').addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
 
+  // يضيف المهمة إلى مجموعات كل فصل آخر. لا يُكتب على فصل إلا بعد قراءة بياناته من الشيت بنجاح.
+  function sendAll(task) {
+    var others = [].map.call(clsSel.options, function (o) { return { id: o.value, name: o.textContent }; }).filter(function (c) { return c.id !== CLS; });
+    if (!others.length) return;
+    if (!confirm('إرسال «' + task.title + '» إلى جميع مجموعات: ' + others.map(function (c) { return c.name; }).join('، ') + '؟')) return;
+    if (!task.bid) { task.bid = task.id; save(); }
+    var copy = JSON.stringify({ bid: task.bid, title: task.title, type: task.type, due: task.due, items: task.items, hidden: !!task.hidden });
+    var report = [];
+    function one(c) {
+      return TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(c.id)).then(TG.parse).then(function (r) {
+        if (!r || r.status !== 'success') throw new Error((r && r.message) || 'تعذّرت القراءة');
+        var raw = r.data && r.data.data, data = raw ? JSON.parse(raw) : null;
+        if (!data || !data.groups || !data.groups.length) { report.push(c.name + ': لا توجد له مجموعات محفوظة في الشيت'); return null; }
+        if (!data.tasks) data.tasks = [];
+        if (data.tasks.some(function (x) { return x.bid === task.bid; })) { report.push(c.name + ': المهمة موجودة من قبل'); return null; }
+        var t = JSON.parse(copy); t.id = t.bid + '-' + c.id; t.g = {};
+        data.groups.forEach(function (g) { t.g[g.id] = { st: 0, done: [] }; });
+        data.tasks.push(t);
+        var payload = JSON.stringify(data);
+        return TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'saveGroups', classId: c.id, data: payload }) }).then(TG.parse).then(function (w) {
+          if (!w || w.status !== 'success') throw new Error((w && w.message) || 'تعذّر الحفظ');
+          try { localStorage.setItem('tg_groups_' + c.id, payload); } catch (e) {}
+          report.push(c.name + ': أُرسلت ✓ (' + data.groups.length + ' مجموعات)');
+        });
+      }).catch(function (e) { report.push(c.name + ': لم تُرسل — ' + (e.message || 'خطأ')); });
+    }
+    setSt('جارٍ الإرسال لبقية الفصول…');
+    others.reduce(function (p, c) { return p.then(function () { return one(c); }); }, Promise.resolve()).then(function () {
+      setSt('انتهى الإرسال'); alert(report.join('\n'));
+    });
+  }
+
   if (window.GroupTasks) tasksUi = window.GroupTasks({
-    state: function () { return S; }, save: save, render: render, esc: esc, dn: dn, level: level,
+    state: function () { return S; }, save: save, render: render, esc: esc, dn: dn, level: level, sendAll: sendAll,
     color: function (g) { return COLORS[g.c % 7]; }, score: scoreMember
   });
 

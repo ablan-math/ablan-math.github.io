@@ -314,6 +314,10 @@ body.has-dock .toast{bottom:calc(var(--nav) + 200px + env(safe-area-inset-bottom
 .csub{font-size:13px;font-weight:800;color:var(--muted);margin:0 0 8px}
 #certView{display:block;width:100%;aspect-ratio:297/210;border-radius:10px;box-shadow:0 6px 18px -8px rgba(0,0,0,.4);margin:8px 0 4px}
 @media (prefers-reduced-motion:reduce){.crown,.glow,.chip.dx.pulse,.st-current::after,.node.pulse::after,.gbtn.hl,.flash .node,.spin{animation:none}.sheet{animation:none}}
+.tk-ms{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.tk-m{font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:99px;padding:3px 10px}.tk-m.me{background:#dbeafe;color:#1e3a8a}.tk-m small{font-weight:800;color:#0f766e}
+.tk{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}.tk summary{cursor:pointer;line-height:1.8}.tk summary small{display:block;color:var(--muted);font-weight:700;font-size:12px}.tk-new{font-size:11px;font-weight:800;background:#f43f5e;color:#fff;border-radius:99px;padding:0 8px;margin-inline-start:6px}
+.tk ol{padding-inline-start:20px;margin:8px 0}.tk li{margin-bottom:10px;line-height:2;font-weight:700}.tk-lv{font-size:11px;font-weight:800;border-radius:8px;padding:1px 7px}.tk-lv.l0{background:#dcfce7;color:#166534}.tk-lv.l1{background:#fef3c7;color:#92400e}.tk-lv.l2{background:#fee2e2;color:#991b1b}
+#tprint{display:none}@media print{body.tk-printing>*:not(#tprint){display:none!important}body.tk-printing{background:#fff!important}body.tk-printing #tprint{display:block;direction:rtl;color:#000;padding:6mm}#tprint h2{margin:0 0 4px;font-size:20px}#tprint p{margin:2px 0;font-size:13px}#tprint .pq{font-size:16px;margin-top:14px;page-break-inside:avoid;line-height:1.9}#tprint .sp{height:34mm;border-bottom:1px dashed #999}}
 </style>
 <script src="js/game-save.js"></script>
 <script src="js/cert-draw.js"></script>
@@ -921,6 +925,28 @@ function certShare(){var c=certCur;if(!c)return;certBlob(c).then(function(b){ret
 // تنبيه مرة في الجلسة إن وُجدت شهادة لم يفتحها الطالب بعد
 function certNotify(){var seen=certSeen(),n=certList().filter(function(c){return !seen[c.key]}).length;if(!n)return;try{if(sessionStorage.getItem('certN')===String(n))return;sessionStorage.setItem('certN',String(n))}catch(e){}
 setTimeout(function(){toast('🏅 لديك '+(n===1?'شهادة شكر جديدة':n===2?'شهادتا شكر جديدتان':AR(n)+(n<=10?' شهادات شكر جديدة':' شهادة شكر جديدة'))+' من معلمك — تجدها في «إنجازاتي»')},900)}
+// ===== مجموعتي ومهامها: يرسلها المعلم من صفحة المجموعات (بلا إجابات ولا نقاط) =====
+var myT=null,myTFor='',myTAt=0;
+var TK_ST=['مهمة جديدة','تستعدون لها','مجموعتكم جاهزة','تم الاختبار'],TK_LV=['سهلة','متوسطة','صعبة'];
+function fetchTasks(){if(!student||student.role==='teacher')return;var sid=String(student.id);myTAt=Date.now();
+fetch(SCRIPT_URL+'?action=getMyTasks&studentId='+encodeURIComponent(sid)+'&t='+Date.now(),{redirect:'follow'}).then(function(r){return r.json()}).then(function(res){
+if(!student||String(student.id)!==sid||res.status!=='success'||!res.data)return;myT=res.data;myTFor=sid;taskNotify();if(view==='me')renderMe()}).catch(function(){})}
+function myGroup(){return (student&&myT&&myTFor===String(student.id)&&myT.group)?myT:null}
+function tkSeen(){try{return JSON.parse(localStorage.getItem('seenTasks')||'{}')||{}}catch(e){return {}}}
+function taskNotify(){var g=myGroup();if(!g||view==='me')return;var seen=tkSeen();var n=g.tasks.filter(function(t){return !seen[t.id]&&t.status<3}).length;if(!n)return;
+try{if(sessionStorage.getItem('tkN')===String(n))return;sessionStorage.setItem('tkN',String(n))}catch(e){}
+setTimeout(function(){toast('📝 لمجموعتك '+(n===1?'مهمة جديدة':'مهام جديدة')+' — تجدها في «إنجازاتي»')},1800)}
+function tasksCard(){var g=myGroup();if(!g)return '';var seen=tkSeen(),fresh={};
+g.tasks.forEach(function(t){if(!seen[t.id]){fresh[t.id]=1;seen[t.id]=1}});try{localStorage.setItem('seenTasks',JSON.stringify(seen))}catch(e){}
+var mates=g.mates.map(function(m){return '<span class="tk-m'+(m.me?' me':'')+'">'+esc(m.name)+(m.role?' <small>'+esc(m.role)+'</small>':'')+'</span>'}).join('');
+var list=g.tasks.map(function(t,i){return '<details class="tk"'+(i===0&&t.status<3?' open':'')+'><summary><b>'+esc(t.title)+'</b>'+(fresh[t.id]?'<span class="tk-new">جديدة</span>':'')+
+'<small>'+TK_ST[t.status]+(t.due?' · الموعد '+AR(t.due):'')+'</small></summary><ol>'+t.items.map(function(q){return '<li><span class="tk-lv l'+q.lv+'">'+TK_LV[q.lv]+'</span> '+esc(q.q)+'</li>'}).join('')+'</ol>'+
+'<button class="btn ghost" data-act="tprint" data-i="'+i+'">🖨 طباعة المهمة</button></details>'}).join('');
+return '<div class="pc"><h3>'+ic('rocket',20)+'مجموعتي: '+esc(g.group)+'</h3>'+(g.role?'<p class="note" style="margin:0 0 8px">دورك: <b>'+esc(g.role)+'</b></p>':'')+'<div class="tk-ms">'+mates+'</div>'+
+(list||'<p class="note">لا توجد مهام لمجموعتك الآن.</p>')+(g.tasks.length?'<p class="note" style="margin-top:8px">تعاونوا على الحل حتى يفهمه الجميع، فقد يُختبر أيٌّ منكم.</p>':'')+'</div>'}
+function printTask(i){var g=myGroup(),t=g&&g.tasks[i];if(!t)return;var box=$('tprint');if(!box){box=document.createElement('div');box.id='tprint';document.body.appendChild(box)}
+box.innerHTML='<h2>'+esc(t.title)+'</h2><p><b>مجموعة '+esc(g.group)+'</b>'+(t.due?' — الموعد: '+AR(t.due):'')+'</p><p>الاسم: '+esc(student.name)+'</p>'+t.items.map(function(q,k){return '<div class="pq"><b>'+AR(k+1)+'.</b> '+esc(q.q)+'<div class="sp"></div></div>'}).join('');
+document.body.classList.add('tk-printing');var done=function(){document.body.classList.remove('tk-printing');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print()}
 function badgeInit(){try{if(!student||!window.Badges)return;Badges.ping(student,SCRIPT_URL);var f=Badges.fresh(student);if(f.length)setTimeout(function(){toast('🎖️ وسام جديد: '+f.map(function(b){return b.tierName?b.name+' ('+b.tierName+')':b.name}).join('، ')+' — تجده في «إنجازاتي»')},3400)}catch(e){}}
 function badgeCard(){try{var h=window.Badges?Badges.html(student):'';return h?'<div class="pc"><h3>'+ic('star',20)+'أوسمة الاجتهاد</h3>'+h+'</div>':''}catch(e){return ''}}
 function arc(len,off,color,C){return len>0?'<circle cx="60" cy="60" r="52" fill="none" stroke="'+color+'" stroke-width="14" stroke-dasharray="'+len.toFixed(1)+' '+(C-len).toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>':''}
@@ -930,7 +956,7 @@ if(!student){el.innerHTML=guest('إنجازاتي','user');return}
 var o=overall(),C=2*Math.PI*52,gl=o.poss>0?o.gain/o.poss*C:0,ll=o.poss>0?o.lost/o.poss*C:0,pl=Math.max(0,C-gl-ll),d=diagInfo(),rm=remaining(),dl=(diagInfo().has);
 var m=o.mastery,eg=Math.min(100,Math.round(o.mastery+o.needs/2)),egG=Math.max(0,Math.min(10,Math.floor((eg-50)/5)+6)),egB=badgeInline(eg);
 el.innerHTML='<div style="height:calc(env(safe-area-inset-top,0px) + 14px)"></div>'+
-'<div class="pc"><div class="prof"><div class="av">'+esc(String(student.name||'؟').trim().charAt(0))+'</div><div><b>'+esc(student.name)+(student.role==='teacher'?' (معلم)':'')+'</b><small>الصف: '+esc(student.class||'-')+'</small></div></div></div>'+
+'<div class="pc"><div class="prof"><div class="av">'+esc(String(student.name||'؟').trim().charAt(0))+'</div><div><b>'+esc(student.name)+(student.role==='teacher'?' (معلم)':'')+'</b><small>الصف: '+esc(student.class||'-')+'</small></div></div></div>'+tasksCard()+
 '<div class="pc"><h3>'+ic('chart',20)+'مستوى التقدم والإتقان</h3><div class="pr"><div class="ring" style="width:120px;height:120px"><svg width="120" height="120" viewBox="0 0 120 120" style="transform:rotate(-90deg)"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" stroke-width="14"/>'+arc(gl,0,'#22c55e',C)+arc(ll,gl,'#ef4444',C)+arc(pl,gl+ll,'#a5b4fc',C)+'</svg><div class="rn" style="font-size:24px"><span>'+AR(eg)+'٪</span></div></div>'+
 '<div class="legend"><div style="font-weight:800;margin-bottom:4px">نسبة التفاعل · الدرجة '+AR(egG)+'/١٠ '+egB+'</div><div><i style="background:#22c55e"></i>إتقان '+AR(m)+'٪</div><div><i style="background:#ef4444"></i>تحتاج تحسين '+AR(o.needs)+'٪</div><div><i style="background:#a5b4fc"></i>بانتظارك '+AR(o.pending)+'٪</div></div></div></div>'+
 '<div class="pc"><h3>'+ic('star',20)+'أوسمتك</h3><div class="medals">'+starsInfo().map(medalTile).join('')+'</div></div>'+badgeCard()+gradesCard()+
@@ -942,6 +968,7 @@ el.innerHTML='<div style="height:calc(env(safe-area-inset-top,0px) + 14px)"></di
 function renderHome(){themeApply();renderChips();renderStrip();renderHero();renderMap();$('foot-h').innerHTML=footHTML()}
 function renderAll(){renderHeader();if(view==='home')renderHome();else if(view==='lb'){themeApply();renderLB()}else{themeApply();renderMe()}renderDock()}
 function setView(v,keepScroll){
+if(v==='me'&&Date.now()-myTAt>60000)fetchTasks();
 view=v;$('v-home').hidden=v!=='home';$('v-lb').hidden=v!=='lb';$('v-me').hidden=v!=='me';
 document.querySelectorAll('.nav button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-tab')===v)});
 renderAll();if(!keepScroll)window.scrollTo(0,0)}
@@ -954,7 +981,7 @@ function showApp(){$('pre').hidden=true;$('login').hidden=true;$('app').hidden=f
 function pickChapter(){if(chapterChosen)return;chapterChosen=true;var mu=student?musaid():null;var p=mu&&mu.primaryTask;curCh=(p&&p.type!=='diagnostic')?LESSONS[taskLesson(p).id].ci:0}
 function enter(){pickChapter();lbData=null;lbStale=true;lbErr=false;showApp();setView('home');
 try{var hv=(location.hash||'').slice(1);if(hv==='lb'||hv==='me'||hv==='lbc'){if(hv==='lbc'){lbTab=3;hv='lb'}setView(hv)}}catch(e){}
-try{if(student&&!sessionStorage.getItem('wlc')){sessionStorage.setItem('wlc','1');openWelcome()}}catch(e){}certNotify();badgeInit()}
+try{if(student&&!sessionStorage.getItem('wlc')){sessionStorage.setItem('wlc','1');openWelcome()}}catch(e){}certNotify();badgeInit();fetchTasks()}
 function refresh(silent){
 if(!student)return;
 fetch(SCRIPT_URL+'?action=getStudentData&studentId='+encodeURIComponent(student.id)+'&classId='+encodeURIComponent(student.classIdentifier)+'&t='+Date.now(),{redirect:'follow'})
@@ -994,6 +1021,7 @@ if(act==='gtab'){gradeTab=+a.getAttribute('data-p');renderMe();return}
 if(act==='cert'){openCertSheet(+a.getAttribute('data-i'));return}
 if(act==='certsave'){certSave();return}
 if(act==='certshare'){certShare();return}
+if(act==='tprint'){printTask(+a.getAttribute('data-i'));return}
 if(act==='login'){closeSheet();localStorage.removeItem('currentStudent');student=null;$('login-err').hidden=true;showLogin();return}
 if(act==='diag'){openDiag();return}
 if(act==='diagsheet'){openDiagSheet();return}

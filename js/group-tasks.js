@@ -54,6 +54,14 @@ window.GroupTasks = function (ctx) {
       (whoName ? '<span class="gt-who">' + esc(whoName) + '</span>' + btn('t-score', '✏️ رصد درجته', d, 'pri') : '') +
       (tested.length ? '<span class="gt-meta">اختُبر: ' + esc(tested.join('، ')) + '</span>' : '') + '</div>';
   }
+  // مجموعات فيها أعضاء ولم تُسند إليها المهمة (أُنشئت بعدها أو استُثنيت): زر لإسنادها
+  function missingRow(t) {
+    var miss = S().groups.filter(function (g) { return g.m.length && !t.g[g.id]; });
+    if (!miss.length) return '';
+    return '<div class="gt-row"><span class="gt-meta">غير مُسندة إلى:</span>' + miss.map(function (g) {
+      return btn('t-addg', '+ ' + esc(g.name), ' data-t="' + t.id + '" data-gid="' + g.id + '"');
+    }).join('') + '</div>';
+  }
   function taskCard(t) {
     var allDone = Object.keys(t.g).every(function (k) { return t.g[k].st === 3; }), late = t.due && t.due < today() && !allDone;
     var d = ' data-t="' + t.id + '"';
@@ -66,7 +74,7 @@ window.GroupTasks = function (ctx) {
         var open = answers[t.id] || peek[t.id + '|' + i];
         return '<div class="gt-q">' + lvTag(q.lv) + (i + 1) + '. ' + esc(q.q) + (q.a && !answers[t.id] ? ' ' + peekBtn(t.id + '|' + i) : '') + (open && q.a ? '<div class="gt-a">الإجابة: ' + esc(q.a) + '</div>' : '') + '</div>';
       }).join('') +
-      Object.keys(t.g).map(function (gid) { return groupRow(t, gid); }).join('') + '</div>';
+      Object.keys(t.g).map(function (gid) { return groupRow(t, gid); }).join('') + missingRow(t) + '</div>';
   }
   function listView() {
     var l = tasks();
@@ -98,7 +106,7 @@ window.GroupTasks = function (ctx) {
 
   // ===== مهمة جديدة =====
   function newDraft() {
-    var gids = {}; S().groups.forEach(function (g) { gids[g.id] = true; });
+    var gids = {}; S().groups.forEach(function (g) { gids[g.id] = g.m.length > 0; }); // المجموعة الفارغة لا تُسند إليها افتراضيًا
     draft = { src: 'u0', lesson: 0, sel: [], title: '', type: 'class', due: '', gids: gids, vis: true, all: false };
   }
   function source() {
@@ -180,6 +188,7 @@ window.GroupTasks = function (ctx) {
     } else if (!t) { if (a === 't-back') { shown = null; ctx.render(); } }
     else if (a === 't-show') { shown = t.id; ctx.render(); }
     else if (a === 't-print') printTask(t);
+    else if (a === 't-addg') { if (!t.g[gid]) { t.g[gid] = { st: 0, done: [] }; ctx.save(); ctx.render(); } }
     else if (a === 't-vis') { t.hidden = !t.hidden; ctx.save(); ctx.render(); }
     else if (a === 't-send') ctx.sendAll(t);
     else if (a === 't-ans') { answers[t.id] = !answers[t.id]; if (!answers[t.id]) peek = {}; ctx.render(); }

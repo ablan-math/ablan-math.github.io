@@ -154,9 +154,9 @@ window.initGroups = function (TG) {
 
   // ===== الحفظ =====
   // الشيت هو المرجع الوحيد بين الأجهزة. لكل فصل رقم نسخة (baseRev) يُرسل مع كل حفظ؛ إن كان جهاز آخر قد حفظ بعده
-  // يرفض الخادم الكتابة فلا يُمحى عمله. الحفظ التلقائي طلب واحد في كل مرة، وزر «حفظ في الشيت» يحفظ ثم يقرأ من الشيت للتحقق.
+  // التعديلات تبقى على هذا الجهاز ولا تصل الشيت إلا بزر «حفظ في الشيت» (يسأل إن وُجدت نسخة أحدث، ثم يحفظ ويقرأ للتحقق).
   // لا تُستبدل نسخة هذا الجهاز بنسخة الشيت إلا بعد وضعها في «النسخ السابقة» (محليًا)، والخادم يحتفظ بالقديمة عند كتابة جهاز آخر.
-  var baseRev = null, dirty = false, inflight = false, again = false, editSeq = 0, gen = 0;
+  var baseRev = null, dirty = false, inflight = false, editSeq = 0, gen = 0;
   var srvInfo = { at: '', dev: '' }, oldServer = false, lastErr = '';
   var DEV = (function () {
     var id = ''; try { id = localStorage.getItem('tg_dev_id') || ''; } catch (e) {}
@@ -182,29 +182,35 @@ window.initGroups = function (TG) {
     try { localStorage.setItem(BK(), JSON.stringify(l)); } catch (e) { try { localStorage.setItem(BK(), JSON.stringify(l.slice(0, 2))); } catch (e2) {} }
   }
 
+  // رمز قصير لمحتوى النسخة: إن تطابق الرقم والرمز في جهازين فالبيانات نفسها
+  function fp(raw) { if (!raw) return ''; var h = 5381; for (var i = 0; i < raw.length; i++) h = ((h * 33) ^ raw.charCodeAt(i)) >>> 0; return h.toString(36).slice(-4).toUpperCase(); }
+  // newer = آخر ما وُجد في الشيت إن كان يختلف عن النسخة التي بُني عليها هذا الجهاز (لا يُحمَّل تلقائيًا)
+  var newer = null;
   function renderSync() {
     var t = $('gpSyncT'), box = $('gpSync'); if (!t) return;
-    var cls = 'ok', msg;
-    if (!S) { msg = ''; cls = ''; }
-    else if (inflight || (dirty && saveTimer && !lastErr)) { cls = 'wait'; msg = '⏳ جارٍ الحفظ في الشيت…'; }
-    else if (dirty) { cls = 'bad'; msg = '⚠ تعديلات هذا الجهاز لم تصل الشيت' + (lastErr ? ' (' + lastErr + ')' : '') + ' — اضغط «حفظ في الشيت»'; }
-    else msg = '☁ محفوظة في الشيت' + (baseRev ? ' — نسخة ' + baseRev : '') + (srvInfo.at ? '، ' + hm(srvInfo.at) + ' من ' + devName(srvInfo.dev) : '');
-    if (S && oldServer) { msg += ' — ⚠ Code.gs المنشور قديم: الحماية بين الأجهزة غير مفعّلة'; cls = cls === 'ok' ? 'wait' : cls; }
+    var cls = 'ok', msg = '';
+    if (!S) cls = '';
+    else if (inflight) { cls = 'wait'; msg = '⏳ جارٍ الحفظ في الشيت والتحقق…'; }
+    else {
+      if (dirty) { cls = 'bad'; msg = '✎ تعديلات على هذا الجهاز لم تُحفظ في الشيت — اضغط «💾 حفظ في الشيت» لتظهر في بقية الأجهزة'; }
+      else msg = '☁ مطابقة للشيت — نسخة ' + (baseRev || 0) + (srvInfo.h ? ' (رمز ' + srvInfo.h + ')' : '') + (srvInfo.at ? '، حُفظت ' + hm(srvInfo.at) + ' من ' + devName(srvInfo.dev) : '');
+      if (newer) { cls = 'bad'; msg += ' — ⚠ في الشيت نسخة أحدث: نسخة ' + newer.rev + (newer.at ? ' حُفظت ' + hm(newer.at) : '') + ' من ' + devName(newer.dev) + '. اضغط «🔄 تحديث من الشيت» لعرضها'; }
+      if (lastErr) msg += ' — ' + lastErr;
+    }
+    if (S && oldServer) { msg += ' — ⚠ Code.gs المنشور قديم'; if (cls === 'ok') cls = 'wait'; }
     t.textContent = msg; box.className = 'gp-sync ' + cls;
   }
+  // كل تعديل يُحفظ على هذا الجهاز فقط. لا يصل الشيت إلا بزر «حفظ في الشيت».
   function save() {
     if (!S) return;
     if (S.log.length > 30) S.log = S.log.slice(-30);
     dirty = true; editSeq++; lastErr = '';
     try { localStorage.setItem(LK(), JSON.stringify(S)); } catch (e) {}
-    setMeta();
-    clearTimeout(saveTimer); setSt('');
-    saveTimer = setTimeout(function () { saveTimer = null; doSave(); }, 700);
-    renderSync();
+    setMeta(); renderSync();
   }
-  function post(cid, payload, base, force) {
+  function post(cid, payload, base) {
     return TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'saveGroups', classId: cid, data: payload, baseRev: base === null ? undefined : base, dev: DEV, force: !!force }) })
+      body: JSON.stringify({ action: 'saveGroups', classId: cid, data: payload, baseRev: base === null ? undefined : base, dev: DEV, force: true }) })
       .then(TG.parse).then(function (r) { if (!r || r.status !== 'success') throw new Error((r && r.message) || 'تعذّر الحفظ'); return r.data || {}; });
   }
   function readSrv(cid) {
@@ -213,101 +219,68 @@ window.initGroups = function (TG) {
       return { raw: r.data.data || null, rev: typeof r.data.rev === 'number' ? r.data.rev : null, at: r.data.at || '', dev: r.data.dev || '' };
     });
   }
-  function doSave() {
-    if (!S || !dirty) return;
-    if (inflight) { again = true; return; }
-    var cid = CLS, payload = JSON.stringify(S), seq = editSeq, g = gen;
-    if (payload.length > 45000) { lastErr = 'البيانات كبيرة جدًا، احذف بعض المهام القديمة'; renderSync(); return; }
-    inflight = true; again = false; renderSync();
-    post(cid, payload, baseRev).then(function (d) {
-      if (g !== gen) {
-        // انتقل المعلم إلى فصل آخر قبل وصول الرد
-        var same = false; try { same = localStorage.getItem('tg_groups_' + cid) === payload; } catch (e) {}
-        if (d.saved) try { localStorage.setItem(MK(cid), JSON.stringify({ rev: d.rev, dirty: !same })); } catch (e) {}
-        return;
-      }
-      inflight = false;
-      if (d.conflict) {
-        backupLocal(JSON.stringify(S), 'تعديل لم يُحفظ لأن جهازًا آخر حفظ قبله');
-        dirty = false; baseRev = d.rev; setMeta();
-        alert('حُفظت مجموعات هذا الفصل من ' + devName(d.dev) + (d.at ? ' ' + hm(d.at) : '') + ' بعد أن فتحتها هنا، فلم يُكتب تعديلك فوقها.\n' +
-          'ستُعرض الآن نسخة الشيت. تعديلك محفوظ في «🕘 النسخ السابقة» إن أردت استرجاعه ثم «💾 حفظ في الشيت».');
-        load(); return;
-      }
-      if (typeof d.rev === 'number') baseRev = d.rev; else oldServer = true;
-      if (d.at !== undefined) srvInfo = { at: d.at, dev: d.dev || DEV }; else srvInfo = { at: new Date().toISOString(), dev: DEV };
-      if (seq === editSeq) dirty = false;
-      setMeta();
-      if (dirty || again) doSave(); else renderSync();
-    }).catch(function (e) {
-      if (g !== gen) return;
-      inflight = false; lastErr = e.message || 'تعذّر الاتصال'; renderSync();
-    });
-  }
-  // زر «حفظ في الشيت»: يحفظ نسخة هذا الجهاز الآن، ثم يقرأ الشيت ويتأكد أنها هي المحفوظة فعلًا
+  // زر «حفظ في الشيت»: إن حفظ جهاز آخر بعد آخر تحميل هنا يُسأل المعلم أولًا، ثم يُحفظ ويُقرأ الشيت للتأكد
   function saveNow() {
-    if (!S) return;
-    if (inflight) { setTimeout(saveNow, 400); return; }
-    clearTimeout(saveTimer); saveTimer = null;
+    if (!S || inflight) return;
     var cid = CLS, g = gen, payload = JSON.stringify(S), seq = editSeq;
     if (payload.length > 45000) { alert('البيانات كبيرة جدًا على خانة الشيت. احذف بعض المهام القديمة ثم احفظ.'); return; }
-    inflight = true; renderSync(); setSt('جارٍ الحفظ والتحقق…');
+    inflight = true; lastErr = ''; renderSync(); setSt('');
     readSrv(cid).then(function (srv) {
       if (g !== gen) throw new Error('x');
-      if (srv.raw && srv.raw !== payload && srv.rev !== null && baseRev !== null && srv.rev !== baseRev) {
-        if (!confirm('في الشيت نسخة أحدث حُفظت ' + (srv.at ? hm(srv.at) + ' ' : '') + 'من ' + devName(srv.dev) + ' (' + members(srv.raw) + ' طالبًا في المجموعات).\n\n' +
-          'هل تريد استبدالها بنسخة هذا الجهاز (' + members(payload) + ' طالبًا)؟\nالنسخة المستبدَلة لا تضيع: تبقى في «النسخ السابقة».')) { throw new Error('cancel'); }
+      if (srv.raw && srv.raw !== payload && srv.rev !== baseRev) {
+        if (!confirm('⚠ تنبيه: في الشيت نسخة أحدث من التي فتحتها على هذا الجهاز.\n\n' +
+          'نسخة الشيت: رقم ' + srv.rev + '، حُفظت ' + (hm(srv.at) || 'سابقًا') + ' من ' + devName(srv.dev) + ' — ' + members(srv.raw) + ' طالبًا في المجموعات (رمز ' + fp(srv.raw) + ').\n' +
+          'نسخة هذا الجهاز: ' + members(payload) + ' طالبًا' + (dirty ? '، وفيها تعديلات لم تُحفظ' : '، بلا تعديلات جديدة') + '.\n\n' +
+          'هل تريد استبدال نسخة الشيت بنسخة هذا الجهاز؟\n(المستبدَلة لا تضيع: تبقى في «🕘 النسخ السابقة»)')) throw new Error('cancel');
       }
-      return post(cid, payload, srv.rev, true);
+      return post(cid, payload, srv.rev);
     }).then(function (d) {
-      if (d.conflict) throw new Error('حفظ جهاز آخر في اللحظة نفسها، أعد المحاولة');
+      if (d.conflict) throw new Error('حفظ جهاز آخر في اللحظة نفسها؛ اضغط الحفظ مرة أخرى');
       return readSrv(cid).then(function (chk) {
         if (chk.raw !== payload) throw new Error('القراءة من الشيت بعد الحفظ لم تطابق نسخة هذا الجهاز');
         return chk;
       });
     }).then(function (chk) {
       if (g !== gen) return;
-      inflight = false; baseRev = chk.rev; oldServer = chk.rev === null; srvInfo = { at: chk.at || new Date().toISOString(), dev: chk.dev || DEV };
-      if (seq === editSeq) dirty = false; lastErr = '';
+      inflight = false; baseRev = chk.rev; oldServer = chk.rev === null; newer = null;
+      srvInfo = { at: chk.at || new Date().toISOString(), dev: chk.dev || DEV, h: fp(chk.raw) };
+      if (seq === editSeq) dirty = false;
       setMeta(); renderSync(); setSt('✓ حُفظت في الشيت وتم التحقق منها');
-      if (dirty) doSave();
     }).catch(function (e) {
       if (g !== gen) return;
       inflight = false;
-      if (e.message === 'cancel') { setSt('أُلغي الحفظ'); renderSync(); return; }
-      lastErr = e.message || 'تعذّر الاتصال'; renderSync(); setSt('');
-      alert('لم يتم الحفظ في الشيت: ' + lastErr + '\nالتعديلات باقية على هذا الجهاز؛ أعد المحاولة.');
+      if (e.message === 'cancel') { renderSync(); setSt('أُلغي الحفظ'); return; }
+      lastErr = '⚠ لم يتم الحفظ: ' + (e.message || 'تعذّر الاتصال'); renderSync();
+      alert('لم يتم الحفظ في الشيت: ' + (e.message || 'تعذّر الاتصال') + '\nالتعديلات باقية على هذا الجهاز؛ أعد المحاولة.');
     });
   }
-  // زر «تحديث من الشيت»
+  // زر «تحديث من الشيت»: يعرض نسخة الشيت، ونسخة هذا الجهاز تُحفظ قبلها في «النسخ السابقة»
   function pullNow() {
-    if (!S) return;
-    if (dirty && !confirm('في هذا الجهاز تعديلات لم تصل الشيت. تحميل نسخة الشيت سيضعها في «النسخ السابقة» لهذا الجهاز. متابعة؟')) return;
-    if (dirty) backupLocal(JSON.stringify(S), 'تعديلات لم تصل الشيت قبل «تحديث من الشيت»');
-    dirty = false; clearTimeout(saveTimer); saveTimer = null; setMeta(); load();
+    if (!S || inflight) return;
+    if (dirty && !confirm('في هذا الجهاز تعديلات لم تُحفظ في الشيت. عرض نسخة الشيت سيضعها في «🕘 النسخ السابقة» (يمكنك استرجاعها). متابعة؟')) return;
+    backupLocal(JSON.stringify(S), dirty ? 'تعديلات لم تُحفظ قبل «تحديث من الشيت»' : 'نسخة هذا الجهاز قبل «تحديث من الشيت»');
+    dirty = false; setMeta(); load();
   }
-  // يُفحص الشيت دوريًا وعند الرجوع للصفحة: إن حفظ جهاز آخر نحمّل الأحدث (ما دام لا تعديل معلّق هنا)
+  // فحص هادئ: لا يغيّر ما على الشاشة أبدًا، فقط ينبّه في الشريط إن حُفظت نسخة أحدث من جهاز آخر
   function checkFresh() {
-    if (!S || !modal.classList.contains('open') || inflight || ed.classList.contains('open')) return;
+    if (!S || !modal.classList.contains('open') || inflight) return;
     var cid = CLS, g = gen;
     readSrv(cid).then(function (srv) {
-      if (g !== gen || inflight || srv.rev === null || baseRev === null || srv.rev === baseRev) return;
-      if (dirty) { lastErr = 'حفظ ' + devName(srv.dev) + ' نسخة أحدث'; renderSync(); return; }
-      setSt('حُدِّثت من ' + devName(srv.dev)); load();
+      if (g !== gen || inflight || srv.rev === null) return;
+      newer = (srv.rev !== baseRev && srv.raw !== JSON.stringify(S)) ? srv : null;
+      renderSync();
     }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkFresh(); });
   window.addEventListener('focus', checkFresh);
-  setInterval(checkFresh, 45000);
+  setInterval(checkFresh, 60000);
 
   // ===== التحميل =====
   function load() {
     if (tasksUi) tasksUi.reset();
-    // تعديل معلّق للفصل السابق: يُرسل الآن قبل الانتقال (وإن فشل يبقى معلّمًا محليًا)
-    if (S && dirty && !inflight) { clearTimeout(saveTimer); doSave(); }
     gen++;
     CLS = clsSel.value; S = null; roster = []; tool = null; sel = null;
-    baseRev = null; dirty = false; inflight = false; again = false; clearTimeout(saveTimer); saveTimer = null; lastErr = ''; srvInfo = { at: '', dev: '' }; oldServer = false;
+    baseRev = null; dirty = false; inflight = false; lastErr = ''; srvInfo = { at: '', dev: '' }; oldServer = false; newer = null;
     $('gpLeadM').classList.remove('on'); $('gpSwap').classList.remove('on');
     $('gpBody').innerHTML = '<div class="gp-empty">جارٍ التحميل من الشيت…</div>'; setSt(''); renderSync();
     var pBoard = TG.fetch(TG.URL + '?action=getPeriodBoard&classId=' + encodeURIComponent(CLS) + '&period=' + $('gpPer').value).then(TG.parse)
@@ -316,31 +289,31 @@ window.initGroups = function (TG) {
     var g0 = gen;
     Promise.all([pBoard, pGr]).then(function (a) {
       if (g0 !== gen) return;
-      var board = a[0], srv = a[1], raw = null, local = null, meta = getMeta(), push = false, note = '';
+      var board = a[0], srv = a[1], raw = null, local = null, meta = getMeta(), note = '';
       try { local = localStorage.getItem(LK()); } catch (e) {}
       if (srv.ok) {
-        baseRev = srv.rev; oldServer = srv.rev === null; srvInfo = { at: srv.at, dev: srv.dev };
-        if (local && meta.dirty && srv.rev !== null && meta.rev === srv.rev && local !== srv.raw) {
-          // تعديل في هذا الجهاز لم يصل الشيت، ولم يحفظ جهاز آخر بعده: نكمل منه ونرسله
-          raw = local; push = true; note = 'أُرسل تعديل كان على هذا الجهاز فقط';
+        oldServer = srv.rev === null; srvInfo = { at: srv.at, dev: srv.dev, h: fp(srv.raw) };
+        if (local && meta.dirty && local !== srv.raw) {
+          // تعديلات هذا الجهاز التي لم تُحفظ تبقى معروضة كما هي حتى يحفظها المعلم أو يطلب نسخة الشيت
+          raw = local; dirty = true; baseRev = typeof meta.rev === 'number' ? meta.rev : srv.rev;
+          if (srv.rev !== null && srv.rev !== baseRev) newer = srv;
+          note = 'هذه نسخة هذا الجهاز وفيها تعديلات لم تُحفظ في الشيت';
         } else if (srv.raw) {
-          raw = srv.raw;
-          if (local && local !== srv.raw) {
-            backupLocal(local, meta.dirty ? 'تعديلات لم تصل الشيت (حفظ جهاز آخر بعدها)' : 'نسخة هذا الجهاز قبل تحميل الشيت');
-            if (meta.dirty) note = 'في الشيت نسخة أحدث من جهاز آخر؛ تعديلات هذا الجهاز وُضعت في «النسخ السابقة»';
-          }
+          raw = srv.raw; baseRev = srv.rev;
+          if (local && local !== srv.raw) backupLocal(local, 'نسخة هذا الجهاز قبل تحميل الشيت');
           try { localStorage.setItem(LK(), raw); } catch (e) {}
-        } else if (local) {
-          raw = local; push = true; note = 'الشيت فارغ لهذا الفصل؛ رُفعت نسخة هذا الجهاز';
+        } else {
+          raw = local; baseRev = srv.rev; dirty = !!(local && members(local));
+          if (dirty) note = 'الشيت فارغ لهذا الفصل؛ اضغط «حفظ في الشيت» لرفع نسخة هذا الجهاز';
         }
       } else {
         raw = local; baseRev = typeof meta.rev === 'number' ? meta.rev : null; dirty = !!meta.dirty;
-        lastErr = 'تعذّر الاتصال بالشيت'; note = '⚠ تعذّر الاتصال بالشيت: هذه نسخة هذا الجهاز وقد لا تكون الأحدث';
+        lastErr = '⚠ تعذّر الاتصال بالشيت: هذه نسخة هذا الجهاز وقد لا تكون الأحدث';
       }
       adopt(raw, board);
-      if (srv.ok && !push) setMeta();
+      setMeta();
       setSt(note || (board ? '' : 'تعذّر تحميل الدرجات: لن تُحسب المستويات'));
-      if (push) save(); else renderSync();
+      renderSync();
     });
   }
   var lastBoard = null;
@@ -385,7 +358,7 @@ window.initGroups = function (TG) {
   function restoreRaw(raw) {
     if (!raw || !confirm('استرجاع هذه النسخة وحفظها في الشيت مكان الحالية؟ (الحالية تبقى في النسخ السابقة)')) return;
     backupLocal(JSON.stringify(S), 'قبل الاسترجاع');
-    closeEd(); adopt(raw); save();
+    closeEd(); adopt(raw); save(); setSt('استُرجعت النسخة على هذا الجهاز — اضغط «💾 حفظ في الشيت» لاعتمادها');
   }
   $('gpEdB').addEventListener('click', function (e) {
     var b = e.target.closest('[data-hl],[data-hs]'); if (!b || !S) return;
@@ -781,7 +754,7 @@ window.initGroups = function (TG) {
   $('gpPer').addEventListener('change', load);
   nSel.addEventListener('change', function () { if (S) S.n = parseInt(nSel.value, 10); });
   function close() {
-    if (S && dirty && !inflight) { clearTimeout(saveTimer); saveTimer = null; doSave(); }
+    if (S && dirty && !inflight && confirm('في هذا الجهاز تعديلات لم تُحفظ في الشيت. حفظها الآن؟\n(«إلغاء» يغلق النافذة وتبقى التعديلات على هذا الجهاز فقط)')) saveNow();
     modal.classList.remove('open'); $('gpBox').classList.remove('gp-wb');
   }
   window.addEventListener('beforeunload', function (e) { if (S && (dirty || inflight)) { e.preventDefault(); e.returnValue = ''; } });
@@ -829,7 +802,8 @@ window.initGroups = function (TG) {
     }
     setSt('جارٍ الإرسال لبقية الفصول…');
     others.reduce(function (p, c) { return p.then(function () { return one(c); }); }, Promise.resolve()).then(function () {
-      setSt('انتهى الإرسال'); alert(report.join('\n'));
+      setSt('انتهى الإرسال');
+      alert(report.join('\n') + (dirty ? '\n\nهذا الفصل: المهمة على هذا الجهاز فقط حتى تضغط «💾 حفظ في الشيت».' : ''));
     });
   }
 

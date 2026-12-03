@@ -214,7 +214,7 @@ window.initGroups = function (TG) {
       .then(TG.parse).then(function (r) { if (!r || r.status !== 'success') throw new Error((r && r.message) || 'تعذّر الحفظ'); return r.data || {}; });
   }
   function readSrv(cid) {
-    return TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(cid)).then(TG.parse).then(function (r) {
+    return TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(cid) + '&nc=' + Date.now(), { cache: 'no-store' }).then(TG.parse).then(function (r) {
       if (!r || r.status !== 'success' || !r.data || typeof r.data !== 'object') throw new Error((r && r.message) || 'تعذّرت القراءة');
       return { raw: r.data.data || null, rev: typeof r.data.rev === 'number' ? r.data.rev : null, at: r.data.at || '', dev: r.data.dev || '' };
     });
@@ -236,10 +236,22 @@ window.initGroups = function (TG) {
       return post(cid, payload, srv.rev);
     }).then(function (d) {
       if (d.conflict) throw new Error('حفظ جهاز آخر في اللحظة نفسها؛ اضغط الحفظ مرة أخرى');
-      return readSrv(cid).then(function (chk) {
-        if (chk.raw !== payload) throw new Error('القراءة من الشيت بعد الحفظ لم تطابق نسخة هذا الجهاز');
-        return chk;
-      });
+      // تحقق بالقراءة، مع إعادة المحاولة مرتين (قد تعيد الشبكة ردًّا قديمًا)، ورسالة تبيّن نوع الاختلاف إن استمر
+      var tries = 0;
+      function verify() {
+        return readSrv(cid).then(function (chk) {
+          if (chk.raw === payload) return chk;
+          if (++tries < 3) return new Promise(function (ok) { setTimeout(ok, 1200); }).then(verify);
+          var a = chk.raw || '', i = 0; while (i < a.length && i < payload.length && a.charAt(i) === payload.charAt(i)) i++;
+          var why = (typeof d.rev === 'number' && typeof chk.rev === 'number' && chk.rev < d.rev)
+            ? 'الشيت حفظ النسخة ' + d.rev + ' لكن القراءة أعادت النسخة القديمة ' + chk.rev + ' (غالبًا ذاكرة مؤقتة في الشبكة أو المتصفح)'
+            : !a ? 'القراءة أعادت خانة فارغة'
+            : 'النسخة ' + chk.rev + (chk.dev && chk.dev !== DEV ? ' من ' + devName(chk.dev) : '') + ' تختلف عند الحرف ' + i + ' من ' + payload.length +
+              ' (المرسل: «' + payload.substr(Math.max(0, i - 15), 30) + '» المقروء: «' + a.substr(Math.max(0, i - 15), 30) + '»، الطول ' + a.length + ')';
+          throw new Error('القراءة من الشيت بعد الحفظ لم تطابق: ' + why);
+        });
+      }
+      return verify();
     }).then(function (chk) {
       if (g !== gen) return;
       inflight = false; baseRev = chk.rev; oldServer = chk.rev === null; newer = null;

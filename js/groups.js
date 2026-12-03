@@ -89,6 +89,7 @@ window.initGroups = function (TG) {
     '.gp-m.ld .gp-mn{font-weight:800}.gp-ri{width:18px;text-align:center}.gp-mn{flex:1}.gp-rl{font-size:10.5px;color:var(--muted);font-weight:700}' +
     '.gp-cf{font-size:11px;font-weight:800;border-radius:8px;padding:0 6px;background:var(--bg);color:var(--muted)}.gp-cf.l3{background:#fef3c7;color:#b45309}.gp-cf.l4{background:#fee2e2;color:#b91c1c}.gp-cf.l2{background:#e0f2fe;color:#0369a1}' +
     '.gp-pin{border:0;background:transparent;cursor:pointer;font-size:14px;opacity:.3;padding:0 3px;filter:grayscale(1)}.gp-pin.on{opacity:1;filter:none}' +
+    '.gp-del{border:0;background:transparent;cursor:pointer;font-size:13px;opacity:.35;padding:0 3px}.gp-del:hover{opacity:1}.gp-wb .gp-del{display:none}' +
     '.gp-card.pinned{border:2px solid #f59e0b}.gp-free{border:2px dashed #9ca3af}' +
     '.gp-none{font-size:12px;color:var(--muted);padding:8px 0}' +
     '.gp-tbls{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;justify-items:center}.gp-tb{position:relative;width:250px;height:250px}' +
@@ -123,6 +124,7 @@ window.initGroups = function (TG) {
     '<button class="gp-btn" id="gpSwap" type="button">🔄 تعديل الأفراد</button>' +
     '<button class="gp-btn" id="gpAdd" type="button">+ مجموعة</button>' +
     '<button class="gp-btn" id="gpCfg" type="button">⚙ المعاملات والأدوار</button>' +
+    '<button class="gp-btn" id="gpImp" type="button">📥 استيراد</button>' +
     '<div class="gp-tabs" id="gpTabs"><button data-v="cards" type="button">بطاقات</button><button data-v="tables" type="button">طاولات</button><button data-v="points" type="button">النقاط</button><button data-v="tasks" type="button">📝 المهام</button></div>' +
     '<label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="gpShowCf"> إظهار المعامل</label>' +
     '<button class="gp-btn" id="gpWb" type="button">🖥 وضع السبورة</button>' +
@@ -280,6 +282,9 @@ window.initGroups = function (TG) {
   function pinBtn(gi, g, extra) {
     return '<button type="button" class="gp-pin' + (g.pin ? ' on' : '') + '" data-a="pin" data-g="' + gi + '" title="' + (g.pin ? 'مثبّتة: لا يشملها التوزيع التلقائي (اضغط لإلغاء التثبيت)' : 'تثبيت المجموعة حتى لا يشملها التوزيع التلقائي') + '"' + (extra ? ' style="' + extra + '"' : '') + '>📌</button>';
   }
+  function delBtn(gi, extra) {
+    return '<button type="button" class="gp-del" data-a="delg" data-g="' + gi + '" title="حذف المجموعة وإرجاع طلابها إلى «الطلاب المتبقون»"' + (extra ? ' style="' + extra + '"' : '') + '>🗑</button>';
+  }
   // «المتبقون»: الطلاب الذين لا مجموعة لهم بعد
   function freeCard() {
     if (!S.free.length) return '';
@@ -289,14 +294,14 @@ window.initGroups = function (TG) {
   function vCards() {
     return '<div class="gp-grid">' + freeCard() + S.groups.map(function (g, gi) {
       var c = COLORS[g.c % 7];
-      return '<div class="gp-card' + (g.pin ? ' pinned' : '') + '"><div class="gp-ch" style="background:' + c[0] + ';color:' + c[1] + '" data-a="eg" data-g="' + gi + '"><span class="gp-gn">' + esc(g.name) + ' ' + pinBtn(gi, g) + '</span><span class="gp-pts">' + fmt(total(g)) + '<small>نقطة</small></span></div>' +
+      return '<div class="gp-card' + (g.pin ? ' pinned' : '') + '"><div class="gp-ch" style="background:' + c[0] + ';color:' + c[1] + '" data-a="eg" data-g="' + gi + '"><span class="gp-gn">' + esc(g.name) + ' ' + pinBtn(gi, g) + delBtn(gi) + '</span><span class="gp-pts">' + fmt(total(g)) + '<small>نقطة</small></span></div>' +
         '<div class="gp-cb">' + (g.m.length ? g.m.map(function (m, mi) { return memberRow(gi, mi, m); }).join('') : '<div class="gp-none">لا يوجد أعضاء</div>') + '</div></div>';
     }).join('') + '</div>';
   }
   function vTables() {
     return '<div class="gp-tbls">' + (S.free.length ? '<div class="gp-tb" style="width:250px;height:auto">' + freeCard() + '</div>' : '') + S.groups.map(function (g, gi) {
       var c = COLORS[g.c % 7], n = g.m.length, R = n > 6 ? 104 : 98;
-      var h = '<div class="gp-tb">' + pinBtn(gi, g, 'position:absolute;left:4px;top:4px;z-index:3') + '<div class="gp-ctr" data-a="eg" data-g="' + gi + '" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(g.name) + '<b>' + fmt(total(g)) + '</b></div>';
+      var h = '<div class="gp-tb">' + pinBtn(gi, g, 'position:absolute;left:4px;top:4px;z-index:3') + delBtn(gi, 'position:absolute;left:28px;top:4px;z-index:3') + '<div class="gp-ctr" data-a="eg" data-g="' + gi + '" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(g.name) + '<b>' + fmt(total(g)) + '</b></div>';
       g.m.forEach(function (m, mi) {
         var a = -Math.PI / 2 + mi * 2 * Math.PI / Math.max(n, 1), x = 125 + R * Math.cos(a) - 42, y = 125 + R * Math.sin(a) - 12, ld = m.role && m.role === S.cfg.roles[0];
         h += '<span class="gp-seat' + (ld ? ' ld' : '') + (isSel(gi, mi) ? ' gp-sel' : '') + '" data-a="em" data-g="' + gi + '" data-i="' + mi + '" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;' + (ld ? 'border-color:' + c[1] : '') + '" title="' + esc(m.name + (m.role ? ' — ' + m.role : '')) + '">' + (m.role ? roleIcon(m.role) + ' ' : '') + esc(dn(m.name)) + (m.pts ? ' <b>' + fmt(m.pts) + '</b>' : '') + '</span>';
@@ -462,12 +467,99 @@ window.initGroups = function (TG) {
         var nn = val('gpf-new').trim();
         if (nn) g.m.push({ id: 'c' + Date.now(), name: nn, sc: null, ov: null, role: '', cu: true });
         closeEd(); save(); render();
-      } }, { t: 'حذف المجموعة', cls: 'dng', f: function () {
-        if (!confirm('حذف المجموعة؟ ينتقل طلابها إلى «المتبقون» (ويُحذف من أضفتهم يدويًا).')) return;
-        g.m.forEach(function (m) { if (!m.cu) { m.role = ''; S.free.push(m); } });
-        S.groups.splice(gi, 1); S.n = Math.max(S.groups.length, 1); closeEd(); save(); syncUi(); render();
-      } }]);
+      } }, { t: 'حذف المجموعة', cls: 'dng', f: function () { deleteGroup(gi); } }]);
   }
+  // ===== استيراد مجموعات من نص =====
+  // الصيغة: «# اسم المجموعة» ثم سطر لكل طالب «الاسم | الدور». يمكن وضع أكثر من فصل في النص، كل فصل يبدأ بسطر «===»،
+  // فيُختار تلقائيًا الجزء الذي تطابق أسماؤه طلاب الفصل المفتوح. الأسماء تُطابق تقريبيًا (همزات، ة/ه، مسافات، أخطاء بسيطة).
+  function arN(s) { return String(s || '').replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ''); }
+  function lev(a, b) {
+    var p = [], i, j;
+    for (j = 0; j <= b.length; j++) p[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var prev = p[0]; p[0] = i;
+      for (j = 1; j <= b.length; j++) { var t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, prev + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)); prev = t; }
+    }
+    return p[b.length];
+  }
+  function sim(a, b) { a = arN(a); b = arN(b); if (!a || !b) return 0; return a === b ? 1 : 1 - lev(a, b) / Math.max(a.length, b.length); }
+  function parseSets(txt) {
+    var sets = [], cur = null, g = null;
+    String(txt || '').split(/\r?\n/).forEach(function (line) {
+      var l = line.trim(); if (!l) return;
+      if (/^={2,}/.test(l)) { cur = null; g = null; return; }
+      if (!cur) { cur = { groups: [] }; sets.push(cur); }
+      if (l.charAt(0) === '#') { g = { name: l.replace(/^#+/, '').trim() || ('مجموعة ' + (cur.groups.length + 1)), m: [] }; cur.groups.push(g); return; }
+      if (!g) { g = { name: 'مجموعة ' + (cur.groups.length + 1), m: [] }; cur.groups.push(g); }
+      var p = l.split('|'); g.m.push({ name: p[0].trim(), role: (p[1] || '').trim() });
+    });
+    return sets.filter(function (s) { return s.groups.length; });
+  }
+  // مطابقة جشعة: أعلى تشابه أولًا، ولا يُستعمل طالب مرتين. الحد الأدنى 0.6
+  function matchSet(set) {
+    var pairs = [];
+    set.groups.forEach(function (g, gi) { g.m.forEach(function (p, pi) {
+      roster.forEach(function (r, ri) { var s = Math.max(sim(p.name, r.name), sim(p.name, dn(r.name))); if (s >= 0.6) pairs.push({ gi: gi, pi: pi, ri: ri, s: s }); });
+    }); });
+    pairs.sort(function (a, b) { return b.s - a.s; });
+    var usedP = {}, usedR = {}, res = [];
+    pairs.forEach(function (x) { var k = x.gi + ':' + x.pi; if (usedP[k] || usedR[x.ri]) return; usedP[k] = usedR[x.ri] = 1; res.push(x); });
+    var miss = [];
+    set.groups.forEach(function (g, gi) { g.m.forEach(function (p, pi) { if (!usedP[gi + ':' + pi]) miss.push(p.name + ' (' + g.name + ')'); }); });
+    return { set: set, pairs: res, miss: miss, usedR: usedR };
+  }
+  function openImport(txt) {
+    openEd('📥 استيراد مجموعات',
+      '<div style="font-size:12px;color:var(--muted);font-weight:700;line-height:1.8">الصق النص أو اختر ملفه. لكل مجموعة سطر «# اسم المجموعة» ثم سطر لكل طالب، ويمكن إضافة الدور بعد «|» مثل: معاذ السطري | قائد. ويُطابَق كل اسم مع طلاب هذا الفصل.</div>' +
+      '<label>ملف نصي<input id="gpf-file" type="file" accept=".txt,text/plain"></label>' +
+      '<label>النص<textarea id="gpf-imp" rows="10" style="direction:rtl"></textarea></label>',
+      [{ t: 'معاينة', cls: 'pri', f: function () { previewImport(val('gpf-imp')); } }]);
+    $('gpf-imp').value = txt || '';
+  }
+  function previewImport(txt) {
+    if (!roster.length) { alert('لم تُحمَّل قائمة طلاب هذا الفصل، فلا يمكن مطابقة الأسماء. أعد فتح النافذة.'); return; }
+    var sets = parseSets(txt);
+    if (!sets.length) { alert('لم أجد مجموعات في النص.'); return; }
+    var best = sets.map(matchSet).sort(function (a, b) { return b.pairs.length - a.pairs.length; })[0];
+    if (!best.pairs.length) { alert('لا يطابق أي اسم في النص طلابَ هذا الفصل. تأكد من الفصل المختار.'); return; }
+    var total = best.set.groups.reduce(function (t, g) { return t + g.m.length; }, 0), left = roster.length - best.pairs.length;
+    var unsure = best.pairs.filter(function (x) { return x.s < 1; });
+    var h = '<div style="font-weight:800">طابق ' + best.pairs.length + ' من ' + total + ' اسمًا، في ' + best.set.groups.length + ' مجموعات.</div>';
+    if (unsure.length) h += '<div style="font-size:12px;font-weight:700;color:#92400e">مطابقة تقريبية (راجعها):<br>' + unsure.map(function (x) {
+      return esc(best.set.groups[x.gi].m[x.pi].name) + ' ← ' + esc(roster[x.ri].name) + ' (' + Math.round(x.s * 100) + '٪)';
+    }).join('<br>') + '</div>';
+    if (best.miss.length) h += '<div style="font-size:12px;font-weight:700;color:#b91c1c">لم يُعثر عليهم في الفصل (لن يُضافوا):<br>' + best.miss.map(esc).join('<br>') + '</div>';
+    h += '<div style="font-size:12px;font-weight:700;color:var(--muted)">' + (left > 0 ? left + ' طالبًا من الفصل ليسوا في النص سيبقون في «الطلاب المتبقون».' : 'كل طلاب الفصل موزعون.') + '</div>';
+    h += '<div class="gp-hint" style="margin:0">التطبيق يستبدل مجموعات هذا الفصل الحالية، ويُصفّر نقاط المجموعات.</div>';
+    openEd('📥 معاينة الاستيراد', h, [
+      { t: 'تطبيق', cls: 'pri', f: function () { applyImport(best); } },
+      { t: 'رجوع', f: function () { openImport(txt); } }]);
+  }
+  function applyImport(mt) {
+    var by = {}; mt.pairs.forEach(function (x) { by[x.gi + ':' + x.pi] = roster[x.ri]; });
+    var t0 = Date.now();
+    S.groups = mt.set.groups.map(function (g, gi) {
+      var ni = NAMES.indexOf(g.name);
+      return { id: 'g' + t0 + gi, name: g.name, c: (ni >= 0 ? ni : gi) % 7, pts: 0, m: g.m.map(function (p, pi) {
+        var r = by[gi + ':' + pi]; if (!r) return null;
+        return { id: r.id, name: r.name, sc: r.sc, ov: null, role: S.cfg.roles.indexOf(p.role) >= 0 ? p.role : '' };
+      }).filter(Boolean) };
+    });
+    S.free = roster.filter(function (r, ri) { return !mt.usedR[ri]; }).map(function (r) { return { id: r.id, name: r.name, sc: r.sc, ov: null, role: '' }; });
+    S.n = S.groups.length; S.log = [];
+    closeEd(); syncUi(); save(); render();
+  }
+
+  // حذف المجموعة: يعود طلابها إلى «الطلاب المتبقون» (ويُحذف من أُضيف يدويًا من خارج الفصل)
+  function deleteGroup(gi) {
+    var g = S.groups[gi]; if (!g) return;
+    if (!confirm('حذف مجموعة «' + g.name + '»؟ يعود طلابها (' + g.m.filter(function (m) { return !m.cu; }).length + ') إلى «الطلاب المتبقون».')) return;
+    g.m.forEach(function (m) { if (!m.cu) { m.role = ''; S.free.push(m); } });
+    S.groups.splice(gi, 1); S.n = Math.max(S.groups.length, 1);
+    S.log = S.log.filter(function (l) { return l.sid !== undefined; }); // سجلّ نقاط المجموعات مرتبط بترتيبها
+    closeEd(); save(); syncUi(); render();
+  }
+
   function editCfg() {
     var c = S.cfg;
     openEd('المعاملات والأدوار',
@@ -499,6 +591,7 @@ window.initGroups = function (TG) {
     if ($('gpBox').classList.contains('gp-wb') && !inPts) { if (a === 'em' && scoring) scoreMember(gi, mi); return; }
     if (a === 'rs') { roleSel = mi; render(); }
     else if (a === 'em') { if (tool === 'role') pickRole(gi, mi); else if (tool === 'swap') swapPick(gi, mi); else editMember(gi, mi); }
+    else if (a === 'delg') deleteGroup(gi);
     else if (a === 'pin') { var pg = S.groups[gi]; pg.pin = !pg.pin; save(); render(); }
     else if (a === 'eg') { if (tool === 'swap' && !inPts) moveSel(gi); else if (tool !== 'role' && gi >= 0) editGroup(gi); }
     else if (a === 'pt') scoreMember(gi, mi);
@@ -538,6 +631,13 @@ window.initGroups = function (TG) {
     S.n = S.groups.length; syncUi(); save(); render();
   });
   $('gpCfg').addEventListener('click', function () { if (S) editCfg(); });
+  $('gpImp').addEventListener('click', function () { if (S) openImport(''); });
+  $('gpEdB').addEventListener('change', function (e) {
+    if (e.target.id !== 'gpf-file' || !e.target.files[0]) return;
+    var fr = new FileReader();
+    fr.onload = function () { $('gpf-imp').value = String(fr.result || ''); };
+    fr.readAsText(e.target.files[0], 'utf-8');
+  });
   $('gpWb').addEventListener('click', function () {
     if (!S) return;
     tool = null; sel = null; $('gpLeadM').classList.remove('on'); $('gpSwap').classList.remove('on');

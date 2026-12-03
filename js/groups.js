@@ -80,6 +80,9 @@ window.initGroups = function (TG) {
     '.gp-m.gp-sel,.gp-seat.gp-sel{background:#fde68a;outline:2px solid #f59e0b;transform:scale(1.07);font-weight:800;z-index:2;border-radius:10px}.gp-seat.gp-sel{border-radius:99px}' +
     '.gp-tabs{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.gp-tabs button{border:0;background:var(--card);color:var(--ink);font-family:inherit;font-size:12.5px;font-weight:700;padding:8px 12px;cursor:pointer}' +
     '.gp-tabs button.on{background:#0d9488;color:#fff}' +
+    '.gp-sync{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-radius:12px;padding:7px 10px;margin-bottom:12px;background:var(--bg);font-size:12.5px;font-weight:800}' +
+    '.gp-sync span{flex:1;min-width:200px}.gp-sync.ok{background:#dcfce7;color:#166534}.gp-sync.wait{background:#fef3c7;color:#92400e}.gp-sync.bad{background:#fee2e2;color:#991b1b}' +
+    '.gp-sync .gp-btn{padding:5px 10px;font-size:12px}.gp-wb .gp-sync #gpPull,.gp-wb .gp-sync #gpHist{display:none}' +
     '.gp-st{font-size:11.5px;color:var(--muted);font-weight:700;margin-inline-start:auto}' +
     '.gp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}' +
     '.gp-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}' +
@@ -129,6 +132,10 @@ window.initGroups = function (TG) {
     '<label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="gpShowCf"> إظهار المعامل</label>' +
     '<button class="gp-btn" id="gpWb" type="button">🖥 وضع السبورة</button>' +
     '<span class="gp-st" id="gpSt"></span></div>' +
+    '<div class="gp-sync" id="gpSync"><span id="gpSyncT"></span>' +
+    '<button class="gp-btn pri" id="gpSaveNow" type="button" title="يحفظ نسخة هذا الجهاز في الشيت ثم يقرؤها للتأكد، فتظهر في بقية الأجهزة">💾 حفظ في الشيت</button>' +
+    '<button class="gp-btn" id="gpPull" type="button" title="يعرض آخر نسخة محفوظة في الشيت">🔄 تحديث من الشيت</button>' +
+    '<button class="gp-btn" id="gpHist" type="button">🕘 النسخ السابقة</button></div>' +
     '<div id="gpBody"></div></div>';
   document.body.appendChild(modal);
 
@@ -146,126 +153,249 @@ window.initGroups = function (TG) {
   function setSt(t) { $('gpSt').textContent = t || ''; }
 
   // ===== الحفظ =====
-  // الشيت هو المرجع. لكل فصل رقم نسخة (baseRev) يُرسل مع الحفظ؛ إن كان جهاز آخر قد حفظ بعده يرفض الخادم الكتابة
-  // فنحمّل نسخته الأحدث بدل أن نمحوها. والحفظ طلب واحد في كل مرة، فلا تصل نسخة قديمة بعد الأحدث.
-  // dirty = في هذا الجهاز تعديل لم يصل الشيت بعد (يبقى محفوظًا محليًا ويُعاد إرساله).
+  // الشيت هو المرجع الوحيد بين الأجهزة. لكل فصل رقم نسخة (baseRev) يُرسل مع كل حفظ؛ إن كان جهاز آخر قد حفظ بعده
+  // يرفض الخادم الكتابة فلا يُمحى عمله. الحفظ التلقائي طلب واحد في كل مرة، وزر «حفظ في الشيت» يحفظ ثم يقرأ من الشيت للتحقق.
+  // لا تُستبدل نسخة هذا الجهاز بنسخة الشيت إلا بعد وضعها في «النسخ السابقة» (محليًا)، والخادم يحتفظ بالقديمة عند كتابة جهاز آخر.
   var baseRev = null, dirty = false, inflight = false, again = false, editSeq = 0, gen = 0;
+  var srvInfo = { at: '', dev: '' }, oldServer = false, lastErr = '';
+  var DEV = (function () {
+    var id = ''; try { id = localStorage.getItem('tg_dev_id') || ''; } catch (e) {}
+    if (!id) { id = Math.random().toString(36).slice(2, 6); try { localStorage.setItem('tg_dev_id', id); } catch (e) {} }
+    var u = navigator.userAgent, os = /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iOS' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'جهاز';
+    var br = /Edg\//.test(u) ? 'Edge' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : '';
+    return os + (br ? ' · ' + br : '') + ' #' + id;
+  })();
   function MK(c) { return 'tg_groups_meta_' + (c === undefined ? CLS : c); }
   function getMeta(c) { try { return JSON.parse(localStorage.getItem(MK(c)) || 'null') || {}; } catch (e) { return {}; } }
   function setMeta() { try { localStorage.setItem(MK(), JSON.stringify({ rev: baseRev, dirty: dirty })); } catch (e) {} }
+  function hm(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' }); }
+  function devName(d) { return !d ? 'جهاز غير معروف' : d === DEV ? 'هذا الجهاز' : 'جهاز آخر (' + d + ')'; }
+  function members(raw) { try { var d = typeof raw === 'string' ? JSON.parse(raw) : raw; return (d.groups || []).reduce(function (t, g) { return t + (g.m || []).length; }, 0); } catch (e) { return 0; } }
+
+  // نسخ هذا الجهاز السابقة (آخر 6 لكل فصل)
+  function BK(c) { return 'tg_groups_bak_' + (c === undefined ? CLS : c); }
+  function getBaks() { try { return JSON.parse(localStorage.getItem(BK()) || '[]') || []; } catch (e) { return []; } }
+  function backupLocal(raw, why) {
+    if (!raw || !members(raw)) return;
+    var l = getBaks(); if (l.length && l[0].data === raw) return;
+    l.unshift({ at: new Date().toISOString(), why: why, data: raw }); l = l.slice(0, 6);
+    try { localStorage.setItem(BK(), JSON.stringify(l)); } catch (e) { try { localStorage.setItem(BK(), JSON.stringify(l.slice(0, 2))); } catch (e2) {} }
+  }
+
+  function renderSync() {
+    var t = $('gpSyncT'), box = $('gpSync'); if (!t) return;
+    var cls = 'ok', msg;
+    if (!S) { msg = ''; cls = ''; }
+    else if (inflight || (dirty && saveTimer && !lastErr)) { cls = 'wait'; msg = '⏳ جارٍ الحفظ في الشيت…'; }
+    else if (dirty) { cls = 'bad'; msg = '⚠ تعديلات هذا الجهاز لم تصل الشيت' + (lastErr ? ' (' + lastErr + ')' : '') + ' — اضغط «حفظ في الشيت»'; }
+    else msg = '☁ محفوظة في الشيت' + (baseRev ? ' — نسخة ' + baseRev : '') + (srvInfo.at ? '، ' + hm(srvInfo.at) + ' من ' + devName(srvInfo.dev) : '');
+    if (S && oldServer) { msg += ' — ⚠ Code.gs المنشور قديم: الحماية بين الأجهزة غير مفعّلة'; cls = cls === 'ok' ? 'wait' : cls; }
+    t.textContent = msg; box.className = 'gp-sync ' + cls;
+  }
   function save() {
     if (!S) return;
     if (S.log.length > 30) S.log = S.log.slice(-30);
-    dirty = true; editSeq++;
+    dirty = true; editSeq++; lastErr = '';
     try { localStorage.setItem(LK(), JSON.stringify(S)); } catch (e) {}
     setMeta();
-    clearTimeout(saveTimer); setSt('جارٍ الحفظ…');
-    saveTimer = setTimeout(doSave, 700);
+    clearTimeout(saveTimer); setSt('');
+    saveTimer = setTimeout(function () { saveTimer = null; doSave(); }, 700);
+    renderSync();
+  }
+  function post(cid, payload, base, force) {
+    return TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'saveGroups', classId: cid, data: payload, baseRev: base === null ? undefined : base, dev: DEV, force: !!force }) })
+      .then(TG.parse).then(function (r) { if (!r || r.status !== 'success') throw new Error((r && r.message) || 'تعذّر الحفظ'); return r.data || {}; });
+  }
+  function readSrv(cid) {
+    return TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(cid)).then(TG.parse).then(function (r) {
+      if (!r || r.status !== 'success' || !r.data || typeof r.data !== 'object') throw new Error((r && r.message) || 'تعذّرت القراءة');
+      return { raw: r.data.data || null, rev: typeof r.data.rev === 'number' ? r.data.rev : null, at: r.data.at || '', dev: r.data.dev || '' };
+    });
   }
   function doSave() {
     if (!S || !dirty) return;
     if (inflight) { again = true; return; }
     var cid = CLS, payload = JSON.stringify(S), seq = editSeq, g = gen;
-    if (payload.length > 45000) { setSt('⚠ لم يُحفظ في الشيت: البيانات كبيرة جدًا، احذف بعض المهام القديمة'); return; }
-    inflight = true; again = false;
-    TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'saveGroups', classId: cid, data: payload, baseRev: baseRev === null ? undefined : baseRev }) })
-      .then(TG.parse).then(function (r) {
-        if (r && r.status === 'error') throw new Error(r.message);
-        var d = (r && r.data) || {};
-        if (g !== gen) {
-          // انتقل المعلم إلى فصل آخر قبل وصول الرد: نعلّم نسخة ذلك الفصل المحلية محفوظةً إن لم تتغير بعد الإرسال
-          var same = false; try { same = localStorage.getItem('tg_groups_' + cid) === payload; } catch (e) {}
-          // وإن تغيّرت بعده فتعديلها مبني على هذه النسخة نفسها: يبقى معلّقًا ويُرسل عند فتح الفصل
-          if (d.saved) try { localStorage.setItem(MK(cid), JSON.stringify({ rev: d.rev, dirty: !same })); } catch (e) {}
-          return;
-        }
-        inflight = false;
-        if (d.conflict) {
-          dirty = false; baseRev = d.rev; setMeta();
-          alert('عُدِّلت مجموعات هذا الفصل من جهاز آخر بعد أن فتحتها هنا، فلم يُحفظ تعديلك الأخير حتى لا يمحو تعديلهم.\nستُعرض الآن النسخة الأحدث من الشيت؛ أعد تعديلك عليها إن لزم.');
-          load(); return;
-        }
-        if (typeof d.rev === 'number') baseRev = d.rev;
-        if (seq === editSeq) dirty = false;
-        setMeta();
-        if (dirty || again) doSave(); else setSt('تم الحفظ ✓');
-      }).catch(function (e) {
-        if (g !== gen) return;
-        inflight = false;
-        setSt('⚠ محفوظ على هذا الجهاز فقط ولم يصل الشيت (' + (e.message || 'تعذّر الاتصال') + ') — سيُعاد الإرسال عند التعديل التالي');
-      });
+    if (payload.length > 45000) { lastErr = 'البيانات كبيرة جدًا، احذف بعض المهام القديمة'; renderSync(); return; }
+    inflight = true; again = false; renderSync();
+    post(cid, payload, baseRev).then(function (d) {
+      if (g !== gen) {
+        // انتقل المعلم إلى فصل آخر قبل وصول الرد
+        var same = false; try { same = localStorage.getItem('tg_groups_' + cid) === payload; } catch (e) {}
+        if (d.saved) try { localStorage.setItem(MK(cid), JSON.stringify({ rev: d.rev, dirty: !same })); } catch (e) {}
+        return;
+      }
+      inflight = false;
+      if (d.conflict) {
+        backupLocal(JSON.stringify(S), 'تعديل لم يُحفظ لأن جهازًا آخر حفظ قبله');
+        dirty = false; baseRev = d.rev; setMeta();
+        alert('حُفظت مجموعات هذا الفصل من ' + devName(d.dev) + (d.at ? ' ' + hm(d.at) : '') + ' بعد أن فتحتها هنا، فلم يُكتب تعديلك فوقها.\n' +
+          'ستُعرض الآن نسخة الشيت. تعديلك محفوظ في «🕘 النسخ السابقة» إن أردت استرجاعه ثم «💾 حفظ في الشيت».');
+        load(); return;
+      }
+      if (typeof d.rev === 'number') baseRev = d.rev; else oldServer = true;
+      if (d.at !== undefined) srvInfo = { at: d.at, dev: d.dev || DEV }; else srvInfo = { at: new Date().toISOString(), dev: DEV };
+      if (seq === editSeq) dirty = false;
+      setMeta();
+      if (dirty || again) doSave(); else renderSync();
+    }).catch(function (e) {
+      if (g !== gen) return;
+      inflight = false; lastErr = e.message || 'تعذّر الاتصال'; renderSync();
+    });
   }
-  // عند الرجوع إلى الصفحة: إن حُفظ في الشيت من جهاز آخر نحمّل الأحدث (ما دام لا تعديل معلّق هنا)
+  // زر «حفظ في الشيت»: يحفظ نسخة هذا الجهاز الآن، ثم يقرأ الشيت ويتأكد أنها هي المحفوظة فعلًا
+  function saveNow() {
+    if (!S) return;
+    if (inflight) { setTimeout(saveNow, 400); return; }
+    clearTimeout(saveTimer); saveTimer = null;
+    var cid = CLS, g = gen, payload = JSON.stringify(S), seq = editSeq;
+    if (payload.length > 45000) { alert('البيانات كبيرة جدًا على خانة الشيت. احذف بعض المهام القديمة ثم احفظ.'); return; }
+    inflight = true; renderSync(); setSt('جارٍ الحفظ والتحقق…');
+    readSrv(cid).then(function (srv) {
+      if (g !== gen) throw new Error('x');
+      if (srv.raw && srv.raw !== payload && srv.rev !== null && baseRev !== null && srv.rev !== baseRev) {
+        if (!confirm('في الشيت نسخة أحدث حُفظت ' + (srv.at ? hm(srv.at) + ' ' : '') + 'من ' + devName(srv.dev) + ' (' + members(srv.raw) + ' طالبًا في المجموعات).\n\n' +
+          'هل تريد استبدالها بنسخة هذا الجهاز (' + members(payload) + ' طالبًا)؟\nالنسخة المستبدَلة لا تضيع: تبقى في «النسخ السابقة».')) { throw new Error('cancel'); }
+      }
+      return post(cid, payload, srv.rev, true);
+    }).then(function (d) {
+      if (d.conflict) throw new Error('حفظ جهاز آخر في اللحظة نفسها، أعد المحاولة');
+      return readSrv(cid).then(function (chk) {
+        if (chk.raw !== payload) throw new Error('القراءة من الشيت بعد الحفظ لم تطابق نسخة هذا الجهاز');
+        return chk;
+      });
+    }).then(function (chk) {
+      if (g !== gen) return;
+      inflight = false; baseRev = chk.rev; oldServer = chk.rev === null; srvInfo = { at: chk.at || new Date().toISOString(), dev: chk.dev || DEV };
+      if (seq === editSeq) dirty = false; lastErr = '';
+      setMeta(); renderSync(); setSt('✓ حُفظت في الشيت وتم التحقق منها');
+      if (dirty) doSave();
+    }).catch(function (e) {
+      if (g !== gen) return;
+      inflight = false;
+      if (e.message === 'cancel') { setSt('أُلغي الحفظ'); renderSync(); return; }
+      lastErr = e.message || 'تعذّر الاتصال'; renderSync(); setSt('');
+      alert('لم يتم الحفظ في الشيت: ' + lastErr + '\nالتعديلات باقية على هذا الجهاز؛ أعد المحاولة.');
+    });
+  }
+  // زر «تحديث من الشيت»
+  function pullNow() {
+    if (!S) return;
+    if (dirty && !confirm('في هذا الجهاز تعديلات لم تصل الشيت. تحميل نسخة الشيت سيضعها في «النسخ السابقة» لهذا الجهاز. متابعة؟')) return;
+    if (dirty) backupLocal(JSON.stringify(S), 'تعديلات لم تصل الشيت قبل «تحديث من الشيت»');
+    dirty = false; clearTimeout(saveTimer); saveTimer = null; setMeta(); load();
+  }
+  // يُفحص الشيت دوريًا وعند الرجوع للصفحة: إن حفظ جهاز آخر نحمّل الأحدث (ما دام لا تعديل معلّق هنا)
   function checkFresh() {
-    if (!S || !modal.classList.contains('open') || dirty || inflight || ed.classList.contains('open')) return;
-    var cid = CLS;
-    TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(cid)).then(TG.parse).then(function (r) {
-      if (cid !== CLS || dirty || inflight || !r || r.status !== 'success' || !r.data) return;
-      if (typeof r.data.rev === 'number' && baseRev !== null && r.data.rev !== baseRev) { setSt('حُدِّثت من جهاز آخر'); load(); }
+    if (!S || !modal.classList.contains('open') || inflight || ed.classList.contains('open')) return;
+    var cid = CLS, g = gen;
+    readSrv(cid).then(function (srv) {
+      if (g !== gen || inflight || srv.rev === null || baseRev === null || srv.rev === baseRev) return;
+      if (dirty) { lastErr = 'حفظ ' + devName(srv.dev) + ' نسخة أحدث'; renderSync(); return; }
+      setSt('حُدِّثت من ' + devName(srv.dev)); load();
     }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkFresh(); });
   window.addEventListener('focus', checkFresh);
+  setInterval(checkFresh, 45000);
 
   // ===== التحميل =====
   function load() {
     if (tasksUi) tasksUi.reset();
-    // تعديل معلّق للفصل السابق: يُرسل الآن قبل الانتقال (وإن فشل يبقى معلّمًا محليًا ويُرسل عند فتحه لاحقًا)
+    // تعديل معلّق للفصل السابق: يُرسل الآن قبل الانتقال (وإن فشل يبقى معلّمًا محليًا)
     if (S && dirty && !inflight) { clearTimeout(saveTimer); doSave(); }
     gen++;
     CLS = clsSel.value; S = null; roster = []; tool = null; sel = null;
-    baseRev = null; dirty = false; inflight = false; again = false; clearTimeout(saveTimer);
+    baseRev = null; dirty = false; inflight = false; again = false; clearTimeout(saveTimer); saveTimer = null; lastErr = ''; srvInfo = { at: '', dev: '' }; oldServer = false;
     $('gpLeadM').classList.remove('on'); $('gpSwap').classList.remove('on');
-    $('gpBody').innerHTML = '<div class="gp-empty">جارٍ التحميل…</div>'; setSt('');
-    var enc = encodeURIComponent;
-    var pBoard = TG.fetch(TG.URL + '?action=getPeriodBoard&classId=' + enc(CLS) + '&period=' + $('gpPer').value).then(TG.parse)
+    $('gpBody').innerHTML = '<div class="gp-empty">جارٍ التحميل من الشيت…</div>'; setSt(''); renderSync();
+    var pBoard = TG.fetch(TG.URL + '?action=getPeriodBoard&classId=' + encodeURIComponent(CLS) + '&period=' + $('gpPer').value).then(TG.parse)
       .then(function (r) { if (!r || r.status === 'error') throw new Error('x'); return r.data; }).catch(function () { return null; });
-    // ok = قرأنا الشيت فعلًا (حتى لو لا بيانات للفصل)؛ وإلا فهو خطأ اتصال
-    var pGr = TG.fetch(TG.URL + '?action=getGroups&classId=' + enc(CLS)).then(TG.parse)
-      .then(function (r) {
-        if (!r || r.status !== 'success' || !r.data || typeof r.data !== 'object') return { ok: false };
-        return { ok: true, raw: r.data.data || null, rev: typeof r.data.rev === 'number' ? r.data.rev : null };
-      }).catch(function () { return { ok: false }; });
+    var pGr = readSrv(CLS).then(function (s) { s.ok = true; return s; }).catch(function () { return { ok: false }; });
     var g0 = gen;
     Promise.all([pBoard, pGr]).then(function (a) {
       if (g0 !== gen) return;
       var board = a[0], srv = a[1], raw = null, local = null, meta = getMeta(), push = false, note = '';
       try { local = localStorage.getItem(LK()); } catch (e) {}
       if (srv.ok) {
-        baseRev = srv.rev;
-        if (local && meta.dirty && (srv.rev === null || meta.rev === srv.rev || (!srv.raw && !meta.rev))) {
+        baseRev = srv.rev; oldServer = srv.rev === null; srvInfo = { at: srv.at, dev: srv.dev };
+        if (local && meta.dirty && srv.rev !== null && meta.rev === srv.rev && local !== srv.raw) {
           // تعديل في هذا الجهاز لم يصل الشيت، ولم يحفظ جهاز آخر بعده: نكمل منه ونرسله
-          raw = local; push = true; note = 'أُرسل تعديل كان محفوظًا على هذا الجهاز فقط';
+          raw = local; push = true; note = 'أُرسل تعديل كان على هذا الجهاز فقط';
         } else if (srv.raw) {
           raw = srv.raw;
-          if (local && meta.dirty) note = 'تعديل محلي قديم تُجوهل لأن الشيت فيه نسخة أحدث من جهاز آخر';
+          if (local && local !== srv.raw) {
+            backupLocal(local, meta.dirty ? 'تعديلات لم تصل الشيت (حفظ جهاز آخر بعدها)' : 'نسخة هذا الجهاز قبل تحميل الشيت');
+            if (meta.dirty) note = 'في الشيت نسخة أحدث من جهاز آخر؛ تعديلات هذا الجهاز وُضعت في «النسخ السابقة»';
+          }
+          try { localStorage.setItem(LK(), raw); } catch (e) {}
         } else if (local) {
-          // الشيت فارغ لهذا الفصل والنسخة موجودة هنا فقط (من الإصدار السابق): نرفعها
-          raw = local; push = true; note = 'رُفعت المجموعات المحفوظة على هذا الجهاز إلى الشيت';
+          raw = local; push = true; note = 'الشيت فارغ لهذا الفصل؛ رُفعت نسخة هذا الجهاز';
         }
-        try { if (!push && raw) localStorage.setItem(LK(), raw); } catch (e) {}
       } else {
-        // تعذّر الوصول للشيت: نعرض نسخة الجهاز ونحاول الحفظ لاحقًا برقم نسختها (فلا تمحو الأحدث إن وُجد)
         raw = local; baseRev = typeof meta.rev === 'number' ? meta.rev : null; dirty = !!meta.dirty;
-        note = '⚠ تعذّر الاتصال بالشيت: هذه نسخة هذا الجهاز وقد لا تكون الأحدث';
+        lastErr = 'تعذّر الاتصال بالشيت'; note = '⚠ تعذّر الاتصال بالشيت: هذه نسخة هذا الجهاز وقد لا تكون الأحدث';
       }
-      try { S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
-      if (!S || !S.groups) S = blank();
+      adopt(raw, board);
       if (srv.ok && !push) setMeta();
-      if (board && board.students && board.weights) roster = board.students.map(function (s) { return { id: String(s.id), name: s.name, sc: origScore(s, board.weights) }; });
-      var by = {}; roster.forEach(function (r) { by[r.id] = r; });
-      if (!S.free) S.free = [];
-      var inUse = {};
-      S.groups.forEach(function (g) { g.m.forEach(function (m) { if (!m.cu) inUse[m.id] = 1; if (!m.cu && by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } }); });
-      S.free.forEach(function (m) { inUse[m.id] = 1; if (by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } });
-      // كل طالب في الفصل ليس في أي مجموعة يظهر في «المتبقون»
-      roster.forEach(function (r) { if (!inUse[r.id]) S.free.push({ id: r.id, name: r.name, sc: r.sc, ov: null, role: '' }); });
-      syncUi(); render();
-      setSt(note || (board ? (srv.rev !== null ? 'محمّلة من الشيت ✓' : '') : 'تعذّر تحميل الدرجات: لن تُحسب المستويات'));
-      if (push) { var n0 = note; save(); setSt(n0 + '…'); }
+      setSt(note || (board ? '' : 'تعذّر تحميل الدرجات: لن تُحسب المستويات'));
+      if (push) save(); else renderSync();
     });
   }
+  var lastBoard = null;
+  // يعرض بيانات (نصًا) بعد ربطها بقائمة طلاب الفصل الحالية
+  function adopt(raw, board) {
+    if (board !== undefined) lastBoard = board; board = lastBoard;
+    try { S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
+    if (!S || !S.groups) S = blank();
+    var pv = prefs(); if (pv.view) S.view = pv.view; if (pv.cf !== undefined) S.showCoef = pv.cf;
+    roster = [];
+    if (board && board.students && board.weights) roster = board.students.map(function (s) { return { id: String(s.id), name: s.name, sc: origScore(s, board.weights) }; });
+    var by = {}; roster.forEach(function (r) { by[r.id] = r; });
+    if (!S.free) S.free = [];
+    var inUse = {};
+    S.groups.forEach(function (g) { g.m.forEach(function (m) { if (!m.cu) inUse[m.id] = 1; if (!m.cu && by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } }); });
+    S.free.forEach(function (m) { inUse[m.id] = 1; if (by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } });
+    roster.forEach(function (r) { if (!inUse[r.id]) S.free.push({ id: r.id, name: r.name, sc: r.sc, ov: null, role: '' }); });
+    syncUi(); render();
+  }
+  // طريقة العرض وإظهار المعامل تفضيل لهذا الجهاز فقط: تغييرها لا يحفظ في الشيت (حتى لا يكتب جهاز قديم فوق الأحدث بمجرد تبديل العرض)
+  function prefs() { try { return JSON.parse(localStorage.getItem('tg_groups_prefs') || '{}') || {}; } catch (e) { return {}; } }
+  function setPref(k, v) { var p = prefs(); p[k] = v; try { localStorage.setItem('tg_groups_prefs', JSON.stringify(p)); } catch (e) {} }
+
+  // ===== النسخ السابقة =====
+  function openHistory() {
+    if (!S) return;
+    var baks = getBaks();
+    function row(label, sub, btnAttr) { return '<div style="display:flex;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:6px 0"><div style="flex:1;font-size:12.5px;font-weight:700">' + label + '<div style="font-size:11px;color:var(--muted)">' + sub + '</div></div><button type="button" class="gp-btn" ' + btnAttr + '>استرجاع</button></div>'; }
+    var h = '<div style="font-size:12px;color:var(--muted);font-weight:700;line-height:1.8">الاسترجاع يعرض النسخة هنا ويحفظها في الشيت مكان الحالية (والحالية تبقى في هذه القائمة).</div>' +
+      '<div style="font-weight:800;margin-top:6px">على هذا الجهاز</div>' +
+      (baks.length ? baks.map(function (b, i) { return row(hm(b.at) + ' — ' + members(b.data) + ' طالبًا في المجموعات', esc(b.why || ''), 'data-hl="' + i + '"'); }).join('') : '<div class="gp-none">لا توجد</div>') +
+      '<div style="font-weight:800;margin-top:10px">في الشيت (ما كُتب فوقه من أجهزة أخرى)</div><div id="gpHistSrv"><div class="gp-none">جارٍ التحميل…</div></div>';
+    openEd('🕘 النسخ السابقة', h, []);
+    var cid = CLS, g = gen;
+    TG.fetch(TG.URL + '?action=getGroupsHistory&classId=' + encodeURIComponent(cid)).then(TG.parse).then(function (r) {
+      if (g !== gen || !$('gpHistSrv')) return;
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || '');
+      var l = (r.data && r.data.list) || [];
+      $('gpHistSrv').innerHTML = l.length ? l.map(function (x) { return row(hm(x.at) + ' — نسخة ' + x.rev + ' — ' + x.members + ' طالبًا في ' + x.groups + ' مجموعات', 'من ' + esc(devName(x.dev)), 'data-hs="' + x.row + '"'); }).join('') : '<div class="gp-none">لا توجد</div>';
+    }).catch(function (e) { if ($('gpHistSrv')) $('gpHistSrv').innerHTML = '<div class="gp-none">غير متاحة (' + esc(e.message || 'تحتاج نشر Code.gs الجديد') + ')</div>'; });
+  }
+  function restoreRaw(raw) {
+    if (!raw || !confirm('استرجاع هذه النسخة وحفظها في الشيت مكان الحالية؟ (الحالية تبقى في النسخ السابقة)')) return;
+    backupLocal(JSON.stringify(S), 'قبل الاسترجاع');
+    closeEd(); adopt(raw); save();
+  }
+  $('gpEdB').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-hl],[data-hs]'); if (!b || !S) return;
+    if (b.hasAttribute('data-hl')) { var x = getBaks()[parseInt(b.getAttribute('data-hl'), 10)]; if (x) restoreRaw(x.data); return; }
+    var cid = CLS; b.disabled = true;
+    TG.fetch(TG.URL + '?action=getGroupsHistory&classId=' + encodeURIComponent(cid) + '&row=' + b.getAttribute('data-hs')).then(TG.parse).then(function (r) {
+      if (!r || r.status !== 'success' || !r.data || !r.data.data) throw new Error((r && r.message) || 'تعذّرت القراءة');
+      if (cid === CLS) restoreRaw(r.data.data);
+    }).catch(function (er) { b.disabled = false; alert(er.message); });
+  });
   function syncUi() {
     nSel.value = String(S.n); $('gpShowCf').checked = !!S.showCoef;
     [].forEach.call($('gpTabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === S.view); });
@@ -617,9 +747,12 @@ window.initGroups = function (TG) {
   ed.addEventListener('click', function (e) { if (e.target === ed) closeEd(); });
   $('gpTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-v]'); if (!b || !S) return;
-    S.view = b.getAttribute('data-v'); syncUi(); render(); save();
+    S.view = b.getAttribute('data-v'); setPref('view', S.view); syncUi(); render();
   });
-  $('gpShowCf').addEventListener('change', function () { if (!S) return; S.showCoef = this.checked; render(); save(); });
+  $('gpShowCf').addEventListener('change', function () { if (!S) return; S.showCoef = this.checked; setPref('cf', S.showCoef); render(); });
+  $('gpSaveNow').addEventListener('click', saveNow);
+  $('gpPull').addEventListener('click', pullNow);
+  $('gpHist').addEventListener('click', openHistory);
   $('gpDist').addEventListener('click', function () { if (S) distribute(); });
   $('gpLead').addEventListener('click', function () { if (S) assignRoles(); });
   $('gpLeadM').addEventListener('click', function () { if (S) setTool('role'); });
@@ -647,7 +780,11 @@ window.initGroups = function (TG) {
   clsSel.addEventListener('change', load);
   $('gpPer').addEventListener('change', load);
   nSel.addEventListener('change', function () { if (S) S.n = parseInt(nSel.value, 10); });
-  function close() { modal.classList.remove('open'); $('gpBox').classList.remove('gp-wb'); }
+  function close() {
+    if (S && dirty && !inflight) { clearTimeout(saveTimer); saveTimer = null; doSave(); }
+    modal.classList.remove('open'); $('gpBox').classList.remove('gp-wb');
+  }
+  window.addEventListener('beforeunload', function (e) { if (S && (dirty || inflight)) { e.preventDefault(); e.returnValue = ''; } });
   $('gpClose').addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
 
@@ -675,7 +812,7 @@ window.initGroups = function (TG) {
         var payload = JSON.stringify(data);
         if (payload.length > 45000) { report.push(c.name + ': لم تُرسل — بيانات الفصل كبيرة جدًا، احذف بعض مهامه القديمة'); return null; }
         return TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'saveGroups', classId: c.id, data: payload, baseRev: rev }) }).then(TG.parse).then(function (w) {
+          body: JSON.stringify({ action: 'saveGroups', classId: c.id, data: payload, baseRev: rev, dev: DEV }) }).then(TG.parse).then(function (w) {
           if (!w || w.status !== 'success') throw new Error((w && w.message) || 'تعذّر الحفظ');
           if (w.data && w.data.conflict) {
             if (tries < 2) return one(c, tries + 1);

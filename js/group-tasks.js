@@ -3,7 +3,7 @@
 window.GroupTasks = function (ctx) {
   'use strict';
   var LV = ['سهلة', 'متوسطة', 'صعبة'], ST = ['مُسندة', 'تستعد', 'جاهزة', 'تم الاختبار'];
-  var draft = null, shown = null, answers = {}, peek = {}, drawn = {};
+  var draft = null, shown = null, shownM = 0, answers = {}, peek = {}, drawn = {};
   var esc = ctx.esc;
 
   function S() { return ctx.state(); }
@@ -31,8 +31,30 @@ window.GroupTasks = function (ctx) {
     '#gtPrint section{page-break-after:always;padding:6mm}#gtPrint section:last-child{page-break-after:auto}#gtPrint h2{margin:0 0 4px;font-size:20px}#gtPrint p{margin:2px 0;font-size:13px}' +
     '#gtPrint .pq{font-size:16px;margin-top:14px;page-break-inside:avoid;line-height:1.9}#gtPrint .sp{height:34mm;border-bottom:1px dashed #999}}' +
     '.gt-peek{font-family:inherit;font-size:10.5px;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:8px;padding:1px 8px;cursor:pointer;margin-top:3px}' +
-    '.gt-show{font-size:26px;line-height:2.1;padding:10px 6px}.gt-show .gt-lv{font-size:14px}';
+    '.gt-show{font-size:26px;line-height:2.1;padding:10px 6px}.gt-show .gt-lv{font-size:14px}' +
+    '.gt-model{margin-top:10px;padding:4px 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:13px;font-weight:800}' +
+    '.gt-vb{font-size:10.5px;font-weight:800;border-radius:8px;padding:1px 7px;background:#ede9fe;color:#5b21b6;margin-inline-start:6px;white-space:nowrap}' +
+    '.gp-btn.on{outline:2px solid #6d28d9}';
   document.head.appendChild(css);
+
+  // ===== النماذج: لكل سؤال من البنك ٣ بدائل بأرقام مختلفة (js/task-variants.js) =====
+  // item.v = [[سؤال، إجابة] ×٣] ، ونموذج المجموعة t.g[gid].v : 0 = أ (الأصل) ، 1 = ب ، 2 = ج ، 3 = د
+  var VN = ['أ', 'ب', 'ج', 'د'];
+  function forms(q) { return [[q.q, q.a]].concat(q.v || []); }
+  function qOf(q, m) { var L = forms(q); return L[m % L.length]; }
+  function hasVar(t) { return t.items.some(function (q) { return q.v && q.v.length; }); }
+  function gv(t, gid) { return ((t.g[gid] && t.g[gid].v) || 0) % 4; }
+  function usedModels(t) {
+    var u = {}; Object.keys(t.g).forEach(function (gid) { if (gIndex(gid) >= 0) u[gv(t, gid)] = 1; });
+    return Object.keys(u).map(Number).sort();
+  }
+  function modelGroups(t, m) { return Object.keys(t.g).filter(function (gid) { return gIndex(gid) >= 0 && gv(t, gid) === m; }).map(function (gid) { return S().groups[gIndex(gid)].name; }); }
+  function nextV(t) { var c = [0, 0, 0, 0]; Object.keys(t.g).forEach(function (k) { c[gv(t, k)]++; }); var m = 0; for (var i = 1; i < 4; i++) if (c[i] < c[m]) m = i; return m; }
+  function varsOf(lv, i) {
+    var k = draft.src.charAt(0) === 'u' ? 'u' + draft.src.slice(1) + '.' + draft.lesson + '.' + lv + '.' + i : 'x.' + draft.src + '.' + lv + '.' + i;
+    var v = (window.TASK_VARIANTS || {})[k];
+    return v && v.length ? v.map(function (x) { return [x[0], x[1]]; }) : null;
+  }
 
   function lvTag(i) { return '<span class="gt-lv l' + i + '">' + LV[i] + '</span>'; }
   function btn(a, label, extra, cls) { return '<button type="button" class="gp-btn ' + (cls || '') + '" data-a="' + a + '"' + (extra || '') + '>' + label + '</button>'; }
@@ -49,6 +71,7 @@ window.GroupTasks = function (ctx) {
     var d = ' data-t="' + t.id + '" data-gid="' + gid + '"';
     return '<div class="gt-row"><span class="gt-gn" style="color:' + ctx.color(g)[1] + '">' + esc(g.name) + '</span>' +
       '<select class="s' + st.st + '" data-st="1"' + d + '>' + ST.map(function (x, i) { return '<option value="' + i + '"' + (st.st === i ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+      (hasVar(t) ? '<select data-ver="1"' + d + ' title="نموذج الأسئلة لهذه المجموعة">' + VN.map(function (x, i) { return '<option value="' + i + '"' + (gv(t, gid) === i ? ' selected' : '') + '>نموذج ' + x + '</option>'; }).join('') + '</select>' : '') +
       btn('t-draw', '🎲 اسحب طالبًا', d) + btn('t-drawS', '🎲 من فئة الدعم', d) +
       '<select data-choose="1"' + d + '><option value="">أو اختر…</option>' + g.m.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(ctx.dn(m.name)) + '</option>'; }).join('') + '</select>' +
       (whoName ? '<span class="gt-who">' + esc(whoName) + '</span>' + btn('t-score', '✏️ رصد درجته', d, 'pri') : '') +
@@ -70,11 +93,15 @@ window.GroupTasks = function (ctx) {
       '<span class="gt-meta">' + (t.hidden ? '🙈 مخفية عن الطلاب' : '📱 ظاهرة للطلاب') + '</span></div><div class="gt-head" style="margin-top:6px">' +
       btn('t-show', '🖥 عرض الأسئلة', d) + btn('t-ans', answers[t.id] ? 'إخفاء الإجابات' : '👁 كل الإجابات', d) + btn('t-print', '🖨 طباعة', d) +
       btn('t-vis', t.hidden ? 'إظهار للطلاب' : 'إخفاء عن الطلاب', d) + btn('t-send', '📤 إرسال لكل الفصول', d) + btn('t-del', 'حذف', d, 'dng') + '</div>' +
-      t.items.map(function (q, i) {
-        var open = answers[t.id] || peek[t.id + '|' + i];
-        return '<div class="gt-q">' + lvTag(q.lv) + (i + 1) + '. ' + esc(q.q) + (q.a && !answers[t.id] ? ' ' + peekBtn(t.id + '|' + i) : '') + (open && q.a ? '<div class="gt-a">الإجابة: ' + esc(q.a) + '</div>' : '') + '</div>';
-      }).join('') +
+      (hasVar(t) ? usedModels(t).map(function (m) {
+        return '<div class="gt-model">نموذج ' + VN[m] + ' <span class="gt-meta">— ' + esc(modelGroups(t, m).join('، ')) + '</span></div>' +
+          t.items.map(function (q, i) { return qLine(t, qOf(q, m), q.lv, i, t.id + '|' + m + '|' + i); }).join('');
+      }).join('') : t.items.map(function (q, i) { return qLine(t, [q.q, q.a], q.lv, i, t.id + '|' + i); }).join('')) +
       Object.keys(t.g).map(function (gid) { return groupRow(t, gid); }).join('') + missingRow(t) + '</div>';
+  }
+  function qLine(t, f, lv, i, k) {
+    var open = answers[t.id] || peek[k];
+    return '<div class="gt-q">' + lvTag(lv) + (i + 1) + '. ' + esc(f[0]) + (f[1] && !answers[t.id] ? ' ' + peekBtn(k) : '') + (open && f[1] ? '<div class="gt-a">الإجابة: ' + esc(f[1]) + '</div>' : '') + '</div>';
   }
   function listView() {
     var l = tasks();
@@ -83,8 +110,11 @@ window.GroupTasks = function (ctx) {
       (l.length ? l.slice().reverse().map(taskCard).join('') : '<div class="gp-empty">لا توجد مهام لهذا الفصل بعد.</div>');
   }
   function showView(t) {
-    return '<div class="gt-line" style="margin-bottom:8px">' + btn('t-back', '→ رجوع إلى المهام') + '</div><div class="gt-show"><b>' + esc(t.title) + '</b>' +
-      t.items.map(function (q, i) { return '<div>' + lvTag(q.lv) + (i + 1) + '. ' + esc(q.q) + '</div>'; }).join('') + '</div>';
+    var V = hasVar(t), used = V ? usedModels(t) : [0], m = used.indexOf(shownM) >= 0 ? shownM : used[0];
+    return '<div class="gt-line" style="margin-bottom:8px">' + btn('t-back', '→ رجوع إلى المهام') +
+      (V ? used.map(function (x) { return btn('t-model', 'نموذج ' + VN[x], ' data-t="' + t.id + '" data-m="' + x + '"', x === m ? 'on' : ''); }).join('') : '') + '</div>' +
+      '<div class="gt-show"><b>' + esc(t.title) + (V ? ' — نموذج ' + VN[m] : '') + '</b>' + (V ? '<div class="gt-meta" style="font-size:15px">' + esc(modelGroups(t, m).join('، ')) + '</div>' : '') +
+      t.items.map(function (q, i) { return '<div>' + lvTag(q.lv) + (i + 1) + '. ' + esc(qOf(q, m)[0]) + '</div>'; }).join('') + '</div>';
   }
 
   // ===== طباعة: ورقة A4 لكل مجموعة مسندة إليها المهمة، بلا إجابات =====
@@ -95,8 +125,9 @@ window.GroupTasks = function (ctx) {
       var gi = gIndex(gid); if (gi < 0) return '';
       var g = S().groups[gi];
       var names = g.m.map(function (m) { return ctx.dn(m.name); }).sort(function (a, b) { return a.localeCompare(b, 'ar'); });
-      return '<section><h2>' + esc(t.title) + '</h2><p><b>مجموعة ' + esc(g.name) + '</b>' + (t.due ? ' — الموعد: ' + esc(t.due) : '') + '</p><p>الأعضاء: ' + esc(names.join('، ')) + '</p>' +
-        t.items.map(function (q, i) { return '<div class="pq"><b>' + (i + 1) + '.</b> ' + esc(q.q) + '<div class="sp"></div></div>'; }).join('') + '</section>';
+      var m = gv(t, gid), V = hasVar(t);
+      return '<section><h2>' + esc(t.title) + '</h2><p><b>مجموعة ' + esc(g.name) + '</b>' + (V ? ' — النموذج ' + VN[m] : '') + (t.due ? ' — الموعد: ' + esc(t.due) : '') + '</p><p>الأعضاء: ' + esc(names.join('، ')) + '</p>' +
+        t.items.map(function (q, i) { return '<div class="pq"><b>' + (i + 1) + '.</b> ' + esc(qOf(q, m)[0]) + '<div class="sp"></div></div>'; }).join('') + '</section>';
     }).join('');
     document.body.classList.add('gt-printing');
     var done = function () { document.body.classList.remove('gt-printing'); window.removeEventListener('afterprint', done); };
@@ -136,7 +167,8 @@ window.GroupTasks = function (ctx) {
       '<div class="gt-col"><div class="gt-line">سؤال من عندك</div><div class="gt-line" style="margin-top:6px"><textarea id="gt-cq" rows="2" style="flex:1;min-width:220px" placeholder="نص السؤال"></textarea>' +
       '<input id="gt-ca" placeholder="الإجابة (اختيارية)"><select id="gt-cl">' + LV.map(function (x, i) { return '<option value="' + i + '"' + (i === 1 ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' + btn('t-custom', 'إضافة') + '</div></div>' +
       '<div class="gt-col"><div class="gt-line">الأسئلة المختارة (' + draft.sel.length + ')</div>' +
-      (draft.sel.length ? draft.sel.map(function (q, i) { return '<div class="gt-q">' + lvTag(q.lv) + esc(q.q) + ' ' + btn('t-unpick', '✖', ' data-i="' + i + '"') + '</div>'; }).join('') : '<div class="gt-meta">اختر سؤالًا أو سؤالين من الأعمدة. يمكنك الجمع بين أكثر من درس.</div>') + '</div>' +
+      (draft.sel.length ? draft.sel.map(function (q, i) { return '<div class="gt-q">' + lvTag(q.lv) + esc(q.q) + (q.v ? '<span class="gt-vb">' + (q.v.length + 1) + ' نماذج</span>' : '') + ' ' + btn('t-unpick', '✖', ' data-i="' + i + '"') + '</div>'; }).join('') +
+        (draft.sel.some(function (q) { return q.v; }) ? '<div class="gt-meta">تأخذ كل مجموعة نموذجًا مختلفًا (أ، ب، ج، د) بأرقام مختلفة، في الطباعة وصفحة الطالب، وترى أنت إجابة كل نموذج.</div>' : '') : '<div class="gt-meta">اختر سؤالًا أو سؤالين من الأعمدة. يمكنك الجمع بين أكثر من درس.</div>') + '</div>' +
       '<div class="gt-line">عنوان المهمة <input data-f="title" style="flex:1;min-width:200px" value="' + esc(draft.title) + '" placeholder="يُترك فارغًا ليأخذ اسم الدرس"></div>' +
       '<div class="gt-line">النوع <select data-f="type"><option value="class"' + (draft.type === 'class' ? ' selected' : '') + '>صفية (في الحصة)</option><option value="long"' + (draft.type === 'long' ? ' selected' : '') + '>ممتدة (أيام أو أسابيع)</option></select>' +
       ' الموعد <input type="date" data-f="due" value="' + esc(draft.due) + '"></div>' +
@@ -179,16 +211,17 @@ window.GroupTasks = function (ctx) {
       var gids = S().groups.filter(function (g) { return draft.gids[g.id]; }).map(function (g) { return g.id; });
       if (!draft.sel.length) { alert('اختر سؤالًا واحدًا على الأقل.'); return; }
       if (!gids.length) { alert('اختر مجموعة واحدة على الأقل.'); return; }
-      var st = {}; gids.forEach(function (id) { st[id] = { st: 0, done: [] }; });
+      var st = {}; gids.forEach(function (id, n) { st[id] = { st: 0, done: [], v: n % 4 }; });
       var id0 = 't' + Date.now(), made = { id: id0, bid: id0, title: draft.title.trim() || source().name, type: draft.type, due: draft.due, items: draft.sel, g: st, hidden: !draft.vis };
       var toAll = draft.all;
       tasks().push(made);
       draft = null; peek = {}; ctx.save(); ctx.render();
       if (toAll) ctx.sendAll(made);
     } else if (!t) { if (a === 't-back') { shown = null; ctx.render(); } }
-    else if (a === 't-show') { shown = t.id; ctx.render(); }
+    else if (a === 't-show') { shown = t.id; shownM = hasVar(t) ? usedModels(t)[0] : 0; ctx.render(); }
     else if (a === 't-print') printTask(t);
-    else if (a === 't-addg') { if (!t.g[gid]) { t.g[gid] = { st: 0, done: [] }; ctx.save(); ctx.render(); } }
+    else if (a === 't-addg') { if (!t.g[gid]) { t.g[gid] = { st: 0, done: [], v: nextV(t) }; ctx.save(); ctx.render(); } }
+    else if (a === 't-model') { shownM = parseInt(el.getAttribute('data-m'), 10) || 0; ctx.render(); }
     else if (a === 't-vis') { t.hidden = !t.hidden; ctx.save(); ctx.render(); }
     else if (a === 't-send') ctx.sendAll(t);
     else if (a === 't-ans') { answers[t.id] = !answers[t.id]; if (!answers[t.id]) peek = {}; ctx.render(); }
@@ -211,13 +244,14 @@ window.GroupTasks = function (ctx) {
 
   function change(el) {
     if (el.hasAttribute('data-st')) { var t = find(el.getAttribute('data-t')); if (t) { t.g[el.getAttribute('data-gid')].st = parseInt(el.value, 10); ctx.save(); ctx.render(); } return; }
+    if (el.hasAttribute('data-ver')) { var tv = find(el.getAttribute('data-t')); if (tv && tv.g[el.getAttribute('data-gid')]) { tv.g[el.getAttribute('data-gid')].v = parseInt(el.value, 10) || 0; ctx.save(); ctx.render(); } return; }
     if (el.hasAttribute('data-choose')) { if (el.value) { drawn[el.getAttribute('data-t') + '|' + el.getAttribute('data-gid')] = el.value; ctx.render(); } return; }
     if (!draft) return;
     if (el.hasAttribute('data-gsel')) { draft.gids[el.getAttribute('data-gsel')] = el.checked; return; }
     if (el.hasAttribute('data-opt')) { draft[el.getAttribute('data-opt')] = el.checked; return; }
     if (el.hasAttribute('data-pick')) {
       var p = el.getAttribute('data-pick').split(':'), lv = +p[0], q = source().q[lv][+p[1]];
-      if (el.checked && !picked(q[0])) draft.sel.push({ q: q[0], a: q[1], lv: lv });
+      if (el.checked && !picked(q[0])) { var it = { q: q[0], a: q[1], lv: lv }, vv = varsOf(lv, +p[1]); if (vv) it.v = vv; draft.sel.push(it); }
       if (!el.checked) draft.sel = draft.sel.filter(function (s) { return s.q !== q[0]; });
       ctx.render(); return;
     }
@@ -228,6 +262,6 @@ window.GroupTasks = function (ctx) {
     ctx.render();
   }
 
-  function reset() { draft = null; shown = null; answers = {}; peek = {}; drawn = {}; }
+  function reset() { draft = null; shown = null; shownM = 0; answers = {}; peek = {}; drawn = {}; }
   return { view: view, click: click, change: change, reset: reset };
 };

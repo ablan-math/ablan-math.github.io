@@ -791,7 +791,8 @@ window.initGroups = function (TG) {
         if (!data.tasks) data.tasks = [];
         if (data.tasks.some(function (x) { return x.bid === task.bid; })) { report.push(c.name + ': المهمة موجودة من قبل'); return null; }
         var t = JSON.parse(copy); t.id = t.bid + '-' + c.id; t.g = {};
-        data.groups.forEach(function (g) { if (g.m && g.m.length) t.g[g.id] = { st: 0, done: [] }; });
+        var nv = 0; // كل مجموعة نموذج مختلف (أ، ب، ج، د ثم يتكرر)
+        data.groups.forEach(function (g) { if (g.m && g.m.length) t.g[g.id] = { st: 0, done: [], v: nv++ % 4 }; });
         if (!Object.keys(t.g).length) { report.push(c.name + ': لم تُرسل — مجموعاته بلا أعضاء'); return null; }
         data.tasks.push(t);
         var payload = JSON.stringify(data);

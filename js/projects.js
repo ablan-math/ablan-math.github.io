@@ -88,20 +88,5 @@ window.STUDENT_PROJECTS = [
     featured: false,
     published: '2026-11',
     rating: [1, 2, 5, 3, 2]
-  },
-  {
-    id: 'sp_05',
-    title: 'عدّاء القطارات',
-    creator: 'بشير عبدو الهدر',
-    classLabel: 'الصف الثالث المتوسط / ٢',
-    topic: 'الفصل ٥: أنظمة المعادلات الخطية — مرتبطة بالدرس ٥-٥',
-    lessons: ['c5_l5'],
-    desc: 'اركض بين ثلاثة مسارات وتجنّب القطارات، وفي كل محطة اركض إلى المسار الذي عليه الإجابة الصحيحة لحل النظام. ٤ محطات.',
-    path: 'projects/sp_05/index.html',
-    icon: '🚆',
-    color: '#1e3a8a',
-    featured: false,
-    published: '2026-12',
-    rating: [1, 3, 5, 3, 2]
   }
 ];

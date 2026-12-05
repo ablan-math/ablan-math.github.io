@@ -141,6 +141,13 @@
   #grid.boardwrap{display:block; overflow-x:auto;}
   table.board{border-collapse:separate; border-spacing:0; width:100%; min-width:800px; background:var(--card); border-radius:16px; box-shadow:var(--shadow); overflow:hidden; --bc:#0d9488;}
   table.board.fin{--bc:#7c3aed;}
+  /* شريط مسميات الأعمدة المثبّت أعلى الشاشة عند النزول */
+  #boardSticky{position:fixed; top:0; z-index:50; overflow:hidden; display:none; pointer-events:none; box-shadow:0 4px 12px rgba(0,0,0,.18); border-radius:0 0 12px 12px;}
+  #boardSticky .bs-row{display:flex; direction:rtl; will-change:transform;}
+  #boardSticky .bs-row > div{flex:none; box-sizing:border-box; background:var(--bc,#0d9488); color:#fff; text-align:center; padding:6px 4px; font-size:13px; font-weight:800; line-height:1.25; white-space:nowrap;}
+  #boardSticky .bs-row > div small{display:block; font-size:10.5px; opacity:.85; font-weight:700;}
+  #boardSticky .bs-row > div.tt{background:#b45309;}
+  #boardSticky .bs-row > div.nm{text-align:start; padding-inline-start:10px;}
   table.board thead th{background:var(--bc); color:#fff; padding:10px 8px; font-size:13px; font-weight:800; vertical-align:top; text-align:center;}
   table.board thead th small{display:block; font-weight:700; opacity:.85; font-size:11px; margin-top:2px;}
   table.board td{padding:8px 6px; text-align:center; border-bottom:1px solid var(--line); font-size:14px; font-weight:800;}
@@ -2838,6 +2845,49 @@
     allBar.querySelector('button').addEventListener('click', function(){ pinAll('all'); });
     gridEl.appendChild(allBar);
     gridEl.appendChild(tbl);
+    buildBoardSticky(tbl, W);
+  }
+
+  // شريط مختصر لمسميات الأعمدة يظهر أعلى الشاشة متى اختفى رأس الجدول
+  var boardStickyEl = null, boardStickyTbl = null;
+  function buildBoardSticky(tbl, W){
+    if (!boardStickyEl){
+      boardStickyEl = document.createElement('div');
+      boardStickyEl.id = 'boardSticky';
+      document.body.appendChild(boardStickyEl);
+      window.addEventListener('scroll', syncBoardSticky, { passive: true });
+      window.addEventListener('resize', syncBoardSticky);
+      gridEl.addEventListener('scroll', syncBoardSticky, { passive: true });
+    }
+    boardStickyTbl = tbl;
+    var labels = [
+      { c: 'nm', h: 'الطالب', s: '' },
+      { c: 'tt', h: 'المجموع', s: 'من ' + (W.participation + W.homework + W.behavior + W.platform + W.exam) }
+    ];
+    BOARD_COLS.forEach(function(c){ labels.push({ c: '', h: c.t, s: 'من ' + W[c.w] }); });
+    labels.push({ c: '', h: 'الاختبار', s: 'من ' + W.exam });
+    boardStickyEl.style.setProperty('--bc', mode === 'fin' ? '#7c3aed' : '#0d9488');
+    boardStickyEl.innerHTML = '<div class="bs-row">' + labels.map(function(l){
+      return '<div class="' + l.c + '">' + l.h + (l.s ? '<small>' + l.s + '</small>' : '') + '</div>';
+    }).join('') + '</div>';
+    syncBoardSticky();
+  }
+  function syncBoardSticky(){
+    if (!boardStickyEl) return;
+    var tbl = boardStickyTbl;
+    if (!tbl || !tbl.isConnected || gridEl.className !== 'boardwrap'){ boardStickyEl.style.display = 'none'; return; }
+    var head = tbl.tHead, r = tbl.getBoundingClientRect(), hr = head.getBoundingClientRect();
+    var lastRow = tbl.tBodies[0] && tbl.tBodies[0].lastElementChild;
+    var bottom = lastRow ? lastRow.getBoundingClientRect().top : r.bottom;
+    if (hr.bottom > 0 || bottom < 40){ boardStickyEl.style.display = 'none'; return; }
+    boardStickyEl.style.display = 'block';
+    var wr = gridEl.getBoundingClientRect();
+    boardStickyEl.style.left = wr.left + 'px';
+    boardStickyEl.style.width = wr.width + 'px';
+    var ths = head.rows[0].cells, cells = boardStickyEl.firstChild.children;
+    for (var i = 0; i < cells.length && i < ths.length; i++) cells[i].style.width = ths[i].getBoundingClientRect().width + 'px';
+    // مطابقة التمرير الأفقي: موضع الجدول نسبةً إلى حافة الإطار اليمنى
+    boardStickyEl.firstChild.style.transform = 'translateX(' + (r.right - wr.right) + 'px)';
   }
 
   function loadBoard(){

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عدّاء القطارات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;background:radial-gradient(circle at 50% 0,#27306b,#080b1e 70%);color:#eef2ff;line-height:1.6;overscroll-behavior:none}
+.wrap{max-width:430px;margin:0 auto;padding:8px 10px 12px}
+header{text-align:center}
+header h1{font-size:21px;font-weight:900}
+.by{display:inline-block;border-radius:999px;padding:0 12px;font-size:12.5px;font-weight:800;background:#1e2a52;color:#fde68a}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:6px 2px;font-weight:800;font-size:14px}
+.path{display:flex;gap:6px}
+.path span{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;border:2px solid #3a4780;font-size:12px}
+.path .now{background:#6d4fe0;border-color:#6d4fe0}
+.path .ok{background:#16a34a;border-color:#16a34a}
+.path .no{background:#dc2626;border-color:#dc2626}
+.stage{position:relative;width:100%;aspect-ratio:360/520;border-radius:16px;overflow:hidden;border:2px solid #3a4780;touch-action:none;background:#0d1230}
+canvas{width:100%;height:100%;display:block}
+.q{position:absolute;top:6px;left:6px;right:6px;display:none;background:rgba(255,248,230,.96);color:#1c1917;border-radius:14px;padding:6px 10px;text-align:center;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.q.on{display:block}
+.q small{display:block;color:#92400e;font-size:12px}
+.q .sys{font-size:17px;font-weight:900}
+.q p{font-size:14.5px}
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,8,22,.82);padding:12px}
+.ov.on{display:flex}
+.box{background:#fff8e6;color:#1c1917;border-radius:16px;padding:14px;width:100%;max-height:100%;overflow:auto;text-align:center}
+.box h2{font-size:19px;font-weight:900}
+.box p{font-size:14.5px;font-weight:600;margin-top:4px}
+.box ol{list-style:arabic-indic;text-align:start;padding-inline-start:22px;margin-top:6px;font-size:14.5px;font-weight:600}
+.big{font-size:34px;font-weight:900;color:#6d28d9}
+.go{display:block;width:100%;margin-top:10px;border:0;border-radius:12px;padding:10px;font:inherit;font-size:17px;font-weight:900;color:#fff;background:#6d4fe0;cursor:pointer}
+.ctl{display:flex;gap:10px;margin-top:8px;direction:ltr}
+.ctl button{flex:1;border:0;border-radius:14px;padding:12px;font:inherit;font-size:20px;font-weight:900;color:#fff;background:#2c3a78;cursor:pointer;touch-action:manipulation}
+.ctl button:active{background:#6d4fe0}
+.hint{text-align:center;font-size:12px;font-weight:600;opacity:.8;margin-top:6px}
+:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>🚆 عدّاء القطارات</h1><span class="by">من فكرة الطالب: بشير عبدو الهدر</span></header>
+  <div class="hud"><div class="path" id="path" aria-label="المحطات"></div><div id="hud2" aria-live="polite"></div></div>
+  <div class="stage" id="stage">
+    <canvas id="cv" width="360" height="520" aria-label="لعبة جري بين ثلاثة مسارات"></canvas>
+    <div class="q" id="q"><small id="qtag"></small><div class="sys" id="qsys"></div><p id="qtext"></p></div>
+    <div class="ov on" id="ov"></div>
+  </div>
+  <div class="ctl"><button id="bl" aria-label="إلى اليسار">◀</button><button id="br" aria-label="إلى اليمين">▶</button></div>
+  <p class="hint">تحرّك بالأسهم أو الأزرار أو اللمس. تجنّب القطارات، وفي كل محطة اركض إلى المسار الذي عليه الإجابة الصحيحة.</p>
+</div>
+<script>
+const AR=s=>String(s).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]).replace(/-/g,'−');
+const W=360,H=520,LANE=[70,180,290],PY=430,PW=34,PH=54,SEG=8,NQ=4;
+// الإجابة الصحيحة أولاً في opts، وتُوزَّع عشوائياً على المسارات الثلاثة
+const Q=[
+ {place:'محطة المدينة',sys:['ص = 2س','س + ص = 9'],text:'ما حل النظام؟ (بالتعويض)',opts:['س = 3 ، ص = 6','س = 6 ، ص = 3','س = 2 ، ص = 7'],
+  why:['نعوّض ص = 2س في المعادلة الثانية: س + 2س = 9.','إذن 3س = 9، فـ س = 3.','ص = 2 × 3 = 6.']},
+ {place:'محطة الميناء',sys:['س + ص = 10','س - ص = 4'],text:'ما حل النظام؟ (بالجمع)',opts:['س = 7 ، ص = 3','س = 3 ، ص = 7','س = 6 ، ص = 4'],
+  why:['نجمع المعادلتين فتُحذف ص: 2س = 14.','إذن س = 7.','نعوّض: 7 + ص = 10، إذن ص = 3.']},
+ {place:'محطة المطار',sys:['س + 2ص = 8','3س + ص = 9'],text:'ما حل النظام؟ (بالضرب والحذف)',opts:['س = 2 ، ص = 3','س = 3 ، ص = 2','س = 4 ، ص = 2'],
+  why:['نضرب المعادلة الثانية في -2: -6س - 2ص = -18.','نجمعها مع الأولى: -5س = -10، إذن س = 2.','نعوّض: 2 + 2ص = 8، إذن ص = 3.']},
+ {place:'المحطة الأخيرة',sys:['س + ص = 120','س - ص = 20'],text:'يحمل قطاران معاً 120 راكباً، ويزيد ركاب الأول على الثاني بـ 20. كم راكباً في الأول؟',opts:['70 راكباً','50 راكباً','60 راكباً'],
+  why:['نفرض الأول س والثاني ص: س + ص = 120 ، س - ص = 20.','نجمع: 2س = 140، إذن س = 70.','ركاب الثاني: 120 - 70 = 50، والفرق 20 ✓.']}
+];
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let g=null,last=0,raf=0,stars=[];
+for(let i=0;i<30;i++)stars.push([Math.random()*W,Math.random()*160,Math.random()*1.6+.4]);
+
+function reset(){
+  g={mode:'menu',lane:1,x:LANE[1],hearts:3,coins:0,pts:0,right:0,qi:0,seg:0,segHit:false,obs:[],cns:[],gates:null,spawn:.6,speed:230,inv:0,shake:0,scroll:0,clear:0,stumble:0,marks:[],msg:'',msgT:0,order:[]};
+  $('q').classList.remove('on');
+  hud();
+}
+function hud(){
+  $('path').innerHTML=Array.from({length:NQ},(_,k)=>`<span class="${g.marks[k]===true?'ok':g.marks[k]===false?'no':k===g.qi&&g.mode!=='menu'?'now':''}">${g.marks[k]===true?'✓':g.marks[k]===false?'✗':AR(k+1)}</span>`).join('');
+  $('hud2').textContent=`❤️ ${AR(g.hearts)}  🪙 ${AR(g.coins)}  ⭐ ${AR(g.pts)}`;
+}
+function overlay(html){const o=$('ov');o.innerHTML=html;o.classList.add('on')}
+function closeOv(){$('ov').classList.remove('on')}
+function menu(){
+  reset();
+  overlay(`<div class="box"><h2>🚆 عدّاء القطارات</h2>
+   <p>اركض بين ثلاثة مسارات وتجنّب القطارات. في كل محطة يظهر سؤال، وتظهر الإجابات على المسارات: اركض إلى المسار الذي عليه الإجابة الصحيحة.</p>
+   <p>${AR(NQ)} محطات، وفي كل محطة سؤال من الفصل ٥ (أنظمة المعادلات).</p>
+   <button class="go" id="start">🚀 ابدأ الجري</button></div>`);
+  $('start').onclick=start;
+}
+function start(){reset();g.mode='run';closeOv();hud();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
+function move(d){if(g&&(g.mode==='run'||g.mode==='gates'))g.lane=Math.max(0,Math.min(2,g.lane+d))}
+function shuffle(a){a=a.slice();for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
+
+function spawnRow(){
+  const lanes=shuffle([0,1,2]),k=Math.random()<.35?2:1;
+  for(let i=0;i<k;i++)g.obs.push({lane:lanes[i],y:-150,h:130});
+  if(Math.random()<.75)g.cns.push({lane:lanes[k],y:-40-Math.random()*60});
+}
+function hit(){
+  g.hearts--;g.segHit=true;g.inv=1.3;g.shake=.3;hud();
+  if(g.hearts<=0){g.stumble++;g.hearts=3;g.obs=[];g.clear=1.4;g.msg='تعثّرت! أكمل الجري';g.msgT=1.4;hud()}
+}
+function update(dt){
+  g.scroll+=g.speed*dt;
+  g.x+=(LANE[g.lane]-g.x)*Math.min(1,dt*14);
+  if(g.inv>0)g.inv-=dt;if(g.shake>0)g.shake-=dt;if(g.msgT>0)g.msgT-=dt;if(g.clear>0)g.clear-=dt;
+  if(g.mode==='run'){
+    g.seg+=dt;g.spawn-=dt;
+    if(g.spawn<=0&&g.seg<SEG-1.3&&g.clear<=0){spawnRow();g.spawn=1+Math.random()*.5}
+    g.obs.forEach(o=>o.y+=g.speed*dt);g.cns.forEach(c=>c.y+=g.speed*dt);
+    g.obs=g.obs.filter(o=>o.y<H+20);g.cns=g.cns.filter(c=>c.y<H+20);
+    if(g.inv<=0)for(const o of g.obs){if(Math.abs(g.x-LANE[o.lane])<46&&o.y+o.h>PY-PH/2&&o.y<PY+PH/2){hit();break}}
+    g.cns=g.cns.filter(c=>{if(Math.abs(g.x-LANE[c.lane])<40&&Math.abs(c.y-PY)<34){g.coins++;g.pts++;hud();return false}return true});
+    if(g.seg>=SEG&&g.obs.length===0)beginQuestion();
+  }else if(g.mode==='gates'){
+    g.gates.y+=95*dt;
+    if(g.gates.y+70>=PY-PH/2)resolve();
+  }
+}
+function beginQuestion(){
+  const q=Q[g.qi];g.mode='gates';
+  g.order=shuffle([0,1,2]); // مسار i يحمل الخيار order[i]
+  g.gates={y:-80};
+  $('qtag').textContent=`${q.place} — المحطة ${AR(g.qi+1)} من ${AR(NQ)}`;
+  $('qsys').innerHTML=q.sys.map(l=>`<div>${AR(l)}</div>`).join('');
+  $('qtext').textContent=AR(q.text);
+  $('q').classList.add('on');hud();
+}
+function resolve(){
+  const q=Q[g.qi],pick=g.order[g.lane],ok=pick===0;
+  g.mode='fb';$('q').classList.remove('on');
+  g.marks[g.qi]=ok;
+  if(ok){g.right++;g.pts+=10;if(!g.segHit)g.pts+=5}
+  hud();
+  const last=g.qi===NQ-1;
+  overlay(`<div class="box"><h2>${ok?'🎉 إجابة صحيحة! +'+AR(g.segHit?10:15):'💡 الإجابة الصحيحة: '+AR(q.opts[0])}</h2>
+    <ol>${q.why.map(w=>`<li>${AR(w)}</li>`).join('')}</ol>
+    <button class="go" id="nx">${last?'عرض النتيجة 🏁':'تابع الجري 🚆'}</button></div>`);
+  $('nx').onclick=()=>{g.qi++;if(g.qi>=NQ)end();else{g.seg=0;g.segHit=false;g.hearts=3;g.obs=[];g.cns=[];g.gates=null;g.clear=1;g.speed+=18;g.mode='run';closeOv();hud()}};
+}
+function end(){
+  g.mode='end';
+  const sc5=Math.round(g.right/NQ*50)/10;
+  let inP=false;
+  try{if(window.parent!==window){window.parent.postMessage({type:'PROJECT_COMPLETE',score:sc5},location.origin);inP=true}}catch(e){}
+  hud();
+  overlay(`<div class="box"><h2>${g.right===NQ?'🏆 وصلت بسلام يا عدّاء!':g.right>=2?'أحسنت، قطعت الرحلة!':'حاول مرة أخرى وستتحسن'}</h2>
+   <div class="big">${AR(g.pts)}</div>
+   <p>أجبت صحيحاً عن ${AR(g.right)} من ${AR(NQ)} · العملات ${AR(g.coins)} · التعثّرات ${AR(g.stumble)}</p>
+   ${inP?`<p>🏅 درجتك في ركن المبدعين: ${AR(sc5).replace('.','٫')} من ٥</p>`:''}
+   <button class="go" id="again">🔁 العب من جديد</button></div>`);
+  $('again').onclick=menu;
+}
+
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function draw(){
+  ctx.save();
+  if(g.shake>0)ctx.translate((Math.random()-.5)*6,(Math.random()-.5)*6);
+  const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#1a1f4d');sky.addColorStop(1,'#0c1130');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff';stars.forEach(s=>{ctx.globalAlpha=.6;ctx.fillRect(s[0],s[1],s[2],s[2])});ctx.globalAlpha=1;
+  // أسطح المباني على الجانبين
+  ctx.fillStyle='#161c46';[[0,60],[18,110],[330,90],[345,140]].forEach(b=>ctx.fillRect(b[0],H-b[1]-320,16,b[1]+320));
+  // المسارات
+  for(let i=0;i<3;i++){
+    const cx=LANE[i];
+    ctx.fillStyle='#232a5c';ctx.fillRect(cx-46,0,92,H);
+    ctx.fillStyle='#5b6aa8';ctx.fillRect(cx-30,0,3,H);ctx.fillRect(cx+27,0,3,H);
+    ctx.fillStyle='#3a4580';for(let y=-(g.scroll%40);y<H;y+=40)ctx.fillRect(cx-36,y,72,5);
+  }
+  // عملات
+  g.cns&&g.cns.forEach(c=>{ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(LANE[c.lane],c.y,10,0,7);ctx.fill();ctx.fillStyle='#b45309';ctx.font='900 12px Cairo,sans-serif';ctx.textAlign='center';ctx.fillText('★',LANE[c.lane],c.y+4)});
+  // قطارات
+  g.obs&&g.obs.forEach(o=>{
+    const x=LANE[o.lane]-38;
+    ctx.fillStyle='#dc2626';rr(x,o.y,76,o.h,10);ctx.fill();
+    ctx.fillStyle='#fecaca';for(let k=0;k<3;k++)ctx.fillRect(x+10,o.y+14+k*34,56,18);
+    ctx.fillStyle='#fde047';ctx.beginPath();ctx.arc(x+16,o.y+o.h-8,5,0,7);ctx.arc(x+60,o.y+o.h-8,5,0,7);ctx.fill();
+  });
+  // بوابات الإجابات
+  if(g.gates){
+    const q=Q[g.qi];
+    for(let i=0;i<3;i++){
+      const cx=LANE[i],y=g.gates.y;
+      ctx.fillStyle='#fde68a';rr(cx-48,y,96,70,12);ctx.fill();
+      ctx.strokeStyle=i===g.lane?'#6d28d9':'#b45309';ctx.lineWidth=i===g.lane?4:2;ctx.stroke();
+      ctx.fillStyle='#1c1917';ctx.textAlign='center';ctx.font='900 15px Cairo,sans-serif';
+      const parts=AR(q.opts[g.order[i]]).split(' ، ');
+      parts.forEach((t,k)=>ctx.fillText(t,cx,y+(parts.length===1?40:30)+k*22));
+    }
+  }
+  // العدّاء
+  const blink=g.inv>0&&Math.floor(g.inv*10)%2===0;
+  if(!blink){
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(g.x,PY+PH/2,18,6,0,0,7);ctx.fill();
+    ctx.fillStyle='#38bdf8';rr(g.x-PW/2,PY-PH/2+16,PW,PH-16,10);ctx.fill();
+    ctx.fillStyle='#fcd9b6';ctx.beginPath();ctx.arc(g.x,PY-PH/2+10,11,0,7);ctx.fill();
+    ctx.fillStyle='#1e3a8a';ctx.fillRect(g.x-12,PY-PH/2-2,24,7);
+  }
+  if(g.msgT>0){ctx.fillStyle='#fde68a';ctx.font='900 20px Cairo,sans-serif';ctx.textAlign='center';ctx.fillText(g.msg,W/2,260)}
+  ctx.restore();
+}
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(g.mode==='run'||g.mode==='gates')update(dt);
+  draw();
+  raf=requestAnimationFrame(loop);
+}
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'||e.key==='a'){move(-1);e.preventDefault()}
+  if(e.key==='ArrowRight'||e.key==='d'){move(1);e.preventDefault()}
+});
+$('bl').onclick=()=>move(-1);$('br').onclick=()=>move(1);
+$('stage').addEventListener('pointerdown',e=>{
+  if(e.target.closest('.ov'))return;
+  const r=$('stage').getBoundingClientRect();move(e.clientX-r.left<r.width/2?-1:1);
+});
+menu();
+raf=requestAnimationFrame(t=>{last=t;loop(t)});
+window.__g=()=>g;
+</script>
+</body>
+</html>

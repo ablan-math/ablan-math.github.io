@@ -19,6 +19,10 @@
   var user = null;
   try { user = JSON.parse(localStorage.getItem('currentStudent') || 'null'); } catch (e) { /* التخزين غير متاح */ }
   var role = !user || !user.name ? 'guest' : (user.role === 'teacher' ? 'teacher' : 'student');
+  /* زر «الاختبارات» في صفحة درجات المعلم يمنح وضع المعلم على هذا الجهاز لمدة 12 ساعة */
+  var tUntil = 0;
+  try { tUntil = +localStorage.getItem('ag_teacher_until') || 0; } catch (e) {}
+  if (tUntil > Date.now()) { role = 'teacher'; if (!user || !user.name) user = { name: 'المعلم', role: 'teacher' }; }
   var guest = role === 'guest';
 
   var AG = {

@@ -8,7 +8,8 @@
      data-ag="full"               عنصر يظهر للمسجّلين فقط
      data-ag="guest"              عنصر يظهر للزائر فقط
    للزائر: لا طباعة ولا نسخ ولا حفظ ولا عرض مصدر، وعلامة مائية على الشاشة.
-   للمسجّل: طباعة كاملة بعلامة مائية باسم المعلم (واسم الطالب بخط خفيف لتتبّع التسريب).
+   للطالب: طباعة كاملة بعلامة مائية باسم المعلم (واسم الطالب بخط خفيف لتتبّع التسريب).
+   للمعلم: طباعة كاملة بلا علامة مائية (يطبع الاختبار لطلابه).
    تنبيه: هذه حماية ردعية للمستخدم العادي فقط؛ من يفتح أدوات المطوّر يستطيع تجاوزها. */
 (function () {
   'use strict';
@@ -110,5 +111,8 @@
     }, true);
   }
 
-  if (document.body) addWatermark(); else document.addEventListener('DOMContentLoaded', addWatermark);
+  /* المعلم يطبع الاختبار لطلابه، فلا علامة مائية في حسابه */
+  if (role !== 'teacher') {
+    if (document.body) addWatermark(); else document.addEventListener('DOMContentLoaded', addWatermark);
+  }
 })();

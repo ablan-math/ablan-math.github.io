@@ -173,6 +173,14 @@
   .pin-all-bar span{font-size:12px; color:var(--muted); font-weight:700;}
   /* ===== سجل العمليات ===== */
   #opsBtn{position:relative;}
+  /* أزرار الأدوات: أيقونات فقط، والاسم يظهر عند المرور بالفأرة */
+  .ic-bar{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+  header.top .ic-btn{position:relative; width:44px; height:44px; padding:0 !important; display:inline-flex; align-items:center; justify-content:center;
+    font-size:21px !important; line-height:1; border:1px solid var(--line); background:var(--card); border-radius:12px; cursor:pointer;}
+  header.top .ic-btn:hover{border-color:var(--accent); transform:translateY(-1px);}
+  header.top .ic-btn[data-tip]:hover::after, header.top .ic-btn[data-tip]:focus-visible::after{content:attr(data-tip); position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%);
+    white-space:nowrap; background:#1f2937; color:#fff; font-family:'Cairo',sans-serif; font-size:12px; font-weight:700; padding:4px 10px; border-radius:8px; z-index:50; pointer-events:none;}
+  #examsBtn{background:#eef4ff; border-color:#93b4f5;}
   #opsBadge{display:none; position:absolute; top:-7px; inset-inline-start:-7px; min-width:20px; height:20px; padding:0 5px; border-radius:10px;
     background:var(--neg2); color:#fff; font-size:11px; font-weight:800; line-height:20px; text-align:center; box-shadow:0 0 0 2px var(--card);}
   #opsBadge.on{display:inline-block;}
@@ -688,13 +696,16 @@
     </div>
     <span id="sessionInfo" style="font-size:12px;color:var(--muted);"></span>
     <span id="lockHint" style="font-size:12px;color:var(--neg2);font-weight:700;"></span>
-    <button id="parentBtn" type="button" title="مراسلة أولياء الأمور عبر واتساب">📱 التواصل مع ولي الأمر</button>
-    <button id="certBtn" type="button" title="إصدار شهادات شكر وتقدير للطلاب">🏅 شهادات الشكر</button>
-    <button id="rankBtn" type="button" title="طباعة ترتيب طلاب الفصل في ورقة واحدة">📊 لوحات الترتيب</button>
-    <button id="groupsBtn" type="button" title="مجموعات التعلم التعاوني">👥 المجموعات</button>
-    <button id="settingsBtn" type="button" title="إعدادات كشف الدرجات">⚙ الإعدادات</button>
-    <button id="opsBtn" type="button" title="سجل كل عمليات تعديل الدرجات (يتطلب الرمز)">🧾 سجل العمليات<span id="opsBadge"></span></button>
-    <button id="lockBtn" type="button" title="قفل الدرجات (اضغط مطولاً لفتح القفل)">🔓 قفل الدرجات</button>
+    <div class="ic-bar">
+    <button id="examsBtn" class="ic-btn" type="button" data-tip="الاختبارات الشهرية (طباعة بلا علامة مائية)" aria-label="الاختبارات الشهرية">📝</button>
+    <button id="parentBtn" class="ic-btn" type="button" data-tip="التواصل مع ولي الأمر" aria-label="التواصل مع ولي الأمر">📱</button>
+    <button id="certBtn" class="ic-btn" type="button" data-tip="شهادات الشكر" aria-label="شهادات الشكر">🏅</button>
+    <button id="rankBtn" class="ic-btn" type="button" data-tip="لوحات الترتيب" aria-label="لوحات الترتيب">📊</button>
+    <button id="groupsBtn" class="ic-btn" type="button" data-tip="مجموعات التعلم" aria-label="المجموعات">👥</button>
+    <button id="settingsBtn" class="ic-btn" type="button" data-tip="إعدادات كشف الدرجات" aria-label="الإعدادات">⚙️</button>
+    <button id="opsBtn" class="ic-btn" type="button" data-tip="سجل العمليات (يتطلب الرمز)" aria-label="سجل العمليات">🧾<span id="opsBadge"></span></button>
+    <button id="lockBtn" class="ic-btn" type="button" data-tip="قفل الدرجات" aria-label="قفل الدرجات">🔓</button>
+    </div>
     <button id="logoutBtn">تسجيل الخروج</button>
   </header>
   <div id="scoldBox" style="display:none;background:#fdecee;color:#b3263e;border:1.5px solid #e5484d;border-radius:14px;padding:14px 16px;margin-bottom:14px;font-weight:700;font-size:14px;line-height:1.7;">
@@ -1688,6 +1699,7 @@
           body: JSON.stringify({ action: 'teacherLogout', token: tok }) }).catch(function(){});
       } catch(err){}
       ssClear();
+      try { localStorage.removeItem('ag_teacher_until'); } catch(e){}
       sessionToken = '';
       if (sessionTimer) clearInterval(sessionTimer);
       location.reload();
@@ -1994,6 +2006,12 @@
     'ت': { face: thumbDown('#e5484d'), v: -3, label: 'سلوك خطر أو غير محترم أو ألفاظ بذيئة' },
     'ج': { face: '😊', v: 1, label: 'سلوك جيد' }
   };
+  // ===== زر الاختبارات: يفتح صفحة الاختبارات بوضع المعلم (طباعة بلا علامة مائية) لمدة 12 ساعة على هذا الجهاز =====
+  document.getElementById('examsBtn').addEventListener('click', function(){
+    if (!sessionToken || ssGet('tg_scold') === '1') { alert('وضع المعلم في الاختبارات متاح بعد تسجيل دخول المعلم فقط.'); return; }
+    try { localStorage.setItem('ag_teacher_until', String(Date.now() + 12 * 3600 * 1000)); } catch(e){}
+    window.open('exam-review2.html#m=exam', '_blank');
+  });
   // ===== قفل الدرجات: يمنع اللمس العرضي للدوائر على الشاشة الكبيرة =====
   var locked = false;
   var lockBtn = document.getElementById('lockBtn');
@@ -2005,7 +2023,8 @@
     locked = !!v;
     document.body.classList.toggle('locked', locked);
     lockBtn.classList.toggle('on', locked);
-    lockBtn.textContent = locked ? '🔒 مقفولة — اضغط مطولاً للفتح' : '🔓 قفل الدرجات';
+    lockBtn.textContent = locked ? '🔒' : '🔓';
+    lockBtn.setAttribute('data-tip', locked ? 'مقفولة — اضغط مطولاً للفتح' : 'قفل الدرجات');
   }
   function flashLockHint(msg){
     lockHint.textContent = msg;

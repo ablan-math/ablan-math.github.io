@@ -88,5 +88,20 @@ window.STUDENT_PROJECTS = [
     featured: false,
     published: '2026-11',
     rating: [1, 2, 5, 3, 2]
+  },
+  {
+    id: 'sp_05',
+    title: 'كأس التحدي',
+    creator: 'محمد علي مدخلي',
+    classLabel: 'الصف الثالث المتوسط / ١',
+    topic: 'الفصل ٥: أنظمة المعادلات الخطية — مرتبطة بالدرس ٥-٥',
+    lessons: ['c5_l5'],
+    desc: 'نافس على الكأس: اختر النظام المناسب للمسألة، أو أفضل طريقة لحله. ٣ مستويات وجولة منوعة، و٤ أسئلة في كل جولة.',
+    path: 'projects/sp_05/index.html',
+    icon: '🏆',
+    color: '#1d4ed8',
+    featured: false,
+    published: '2026-12',
+    rating: [1, 1, 5, 3, 2]
   }
 ];

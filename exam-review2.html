@@ -260,6 +260,7 @@ button{font-family:'Cairo',sans-serif}
     <h2>🖨 ماذا تريد أن تطبع؟</h2>
     <button class="btn print-opt" onclick="doPrint(false)">📄 الأسئلة فقط<small>ورقة الاختبار فارغة للطالب</small></button>
     <button class="btn btn-green print-opt" onclick="doPrint(true)">✅ الأسئلة مع الإجابات<small>تظليل الإجابة الصحيحة وحل المقالي في مكانه على الورقة نفسها</small></button>
+    <button class="btn print-opt" onclick="doPrint('both')">📑 الاثنان معًا<small>ورقة الأسئلة ثم نموذج إجابتها في طباعة واحدة</small></button>
     <div class="modal-buttons"><button class="btn btn-gray" onclick="closePrint()">إلغاء</button></div>
   </div>
 </div>
@@ -1144,14 +1145,14 @@ body.m-improve #exam-view,body:not(.m-improve) #improve-view{display:none!import
 .q-key{display:none!important}
 .option{background:#fff!important;border-color:#ccc!important}
 .option .option-label{background:#fff!important;color:#333!important;border-color:#555!important}
-body:not(.print-ans) .page input{color:transparent!important}
-body.print-ans .hid-ans,body.print-ans .page input{display:none!important}
-body.print-ans .only-ans{display:block}
-body.print-ans .av{display:inline-block;font-weight:700;color:#0d47a1;padding:0 8px}
-body.print-ans .option[data-correct="true"]{background:#d0d0d0!important;border-color:#000!important;font-weight:700}
-body.print-ans .option[data-correct="true"] .option-label{background:#000!important;color:#fff!important;border-color:#000!important}
-body.print-ans .student-info-bar::after{content:'نموذج الإجابة';border:2px solid #000;border-radius:6px;padding:1px 14px;font-weight:700}
-body.print-ans .essay-question-block:not(.full-width-question)::after{display:none}
+.page:not(.print-ans) input{color:transparent!important}
+.page.print-ans .hid-ans,.page.print-ans input{display:none!important}
+.page.print-ans .only-ans{display:block}
+.page.print-ans .av{display:inline-block;font-weight:700;color:#0d47a1;padding:0 8px}
+.page.print-ans .option[data-correct="true"]{background:#d0d0d0!important;border-color:#000!important;font-weight:700}
+.page.print-ans .option[data-correct="true"] .option-label{background:#000!important;color:#fff!important;border-color:#000!important}
+.page.print-ans .student-info-bar::after{content:'نموذج الإجابة';border:2px solid #000;border-radius:6px;padding:1px 14px;font-weight:700}
+.page.print-ans .essay-question-block:not(.full-width-question)::after{display:none}
 .ans-box{min-height:330px;border:1px dotted #999;border-radius:5px;background:#f9f9f9;margin-top:5px;padding:6px 12px;columns:2;column-gap:20px;column-rule:1px dotted #bbb}
 .imp-page .ans-box{min-height:190px}
 .ab-s{break-inside:avoid;margin-bottom:5px}
@@ -1175,13 +1176,21 @@ function fitPages(){
     for(let i=0;i<10;i++){const h=inner.getBoundingClientRect().height;if(h<=avail)break;z=Math.max(.55,z*avail/h*.995);inner.style.zoom=z}
   });
 }
-/* خيارا الطباعة: الأسئلة فقط، أو الورقة نفسها مع الإجابات (مفتاح الحل الظاهر على الشاشة يُطبع أيضًا كنموذج إجابة) */
+/* خيارات الطباعة: الأسئلة فقط، أو الورقة نفسها مع الإجابات، أو الاثنان معًا (مفتاح الحل الظاهر على الشاشة يُطبع أيضًا كنموذج إجابة) */
 let printAns=false,keyWasOn=false;
 function askPrint(){if(AG.guest){AG.prompt('الطباعة للطلاب المسجّلين فقط');return}document.getElementById('print-modal').style.display='flex'}
 function closePrint(){document.getElementById('print-modal').style.display='none'}
 function doPrint(ans){closePrint();printAns=ans;keyWasOn=document.body.classList.contains('show-key');document.body.classList.remove('show-key');setTimeout(()=>{window.print()},50)}
-function enterPrint(){if(mode==='review')return;const b=document.body.classList;if(b.contains('show-key')){keyWasOn=true;printAns=true;b.remove('show-key')}b.toggle('print-ans',printAns);document.documentElement.classList.add('fitmode');fitPages()}
-function leavePrint(){document.documentElement.classList.remove('fitmode');document.body.classList.remove('print-ans');if(keyWasOn)document.body.classList.add('show-key');printAns=keyWasOn=false;document.querySelectorAll('.pc-in').forEach(e=>e.style.zoom='')}
+/* «الاثنان معًا»: نسخة مؤقتة من صفحات الورقة نفسها بعد الأصل تحمل الإجابات، وتُزال بعد الطباعة */
+function setAnsPages(){
+  clearAnsPages();
+  const v=document.getElementById(mode==='improve'?'improve-view':'exam-view'),pgs=[...v.querySelectorAll('.page')];
+  if(printAns!=='both'){pgs.forEach(p=>p.classList.toggle('print-ans',!!printAns));return}
+  pgs.forEach(p=>{const c=p.cloneNode(true);c.classList.add('print-ans','print-copy');c.querySelectorAll('input').forEach(i=>i.removeAttribute('name'));v.appendChild(c)});
+}
+function clearAnsPages(){document.querySelectorAll('.print-copy').forEach(e=>e.remove());document.querySelectorAll('.page.print-ans').forEach(e=>e.classList.remove('print-ans'))}
+function enterPrint(){if(mode==='review')return;const b=document.body.classList;if(b.contains('show-key')){keyWasOn=true;printAns=true;b.remove('show-key')}setAnsPages();document.documentElement.classList.add('fitmode');fitPages()}
+function leavePrint(){document.documentElement.classList.remove('fitmode');clearAnsPages();if(keyWasOn)document.body.classList.add('show-key');printAns=keyWasOn=false;document.querySelectorAll('.pc-in').forEach(e=>e.style.zoom='')}
 window.addEventListener('beforeprint',enterPrint);window.addEventListener('afterprint',leavePrint);
 
 (function init(){

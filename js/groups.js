@@ -353,6 +353,12 @@ window.initGroups = function (TG) {
     if (board && board.students && board.weights) roster = board.students.map(function (s) { return { id: String(s.id), name: s.name, sc: origScore(s, board.weights) }; });
     var by = {}; roster.forEach(function (r) { by[r.id] = r; });
     if (!S.free) S.free = [];
+    // من أُرشف (نُقل من المدرسة) يُحذف حتى من نسخة قديمة على هذا الجهاز؛ ونقاطه تبقى لمجموعته
+    var arc = {}, hit = 0; ((board && board.archived) || []).forEach(function (id) { arc[String(id)] = 1; });
+    var gone = function (m) { return !m.cu && arc[String(m.id)]; };
+    S.groups.forEach(function (g) { g.m.forEach(function (m) { if (gone(m)) { g.pts = r2((g.pts || 0) + (m.pts || 0)); hit++; } }); g.m = g.m.filter(function (m) { return !gone(m); }); });
+    S.free = S.free.filter(function (m) { if (gone(m)) { hit++; return false; } return true; });
+    if (hit) { S.log = (S.log || []).filter(function (l) { return l.sid === undefined || !arc[String(l.sid)]; }); dirty = true; try { localStorage.setItem(LK(), JSON.stringify(S)); } catch (e) {} }
     var inUse = {};
     S.groups.forEach(function (g) { g.m.forEach(function (m) { if (!m.cu) inUse[m.id] = 1; if (!m.cu && by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } }); });
     S.free.forEach(function (m) { inUse[m.id] = 1; if (by[m.id]) { m.sc = by[m.id].sc; m.name = by[m.id].name; } });

@@ -34,6 +34,7 @@ window.GroupTasks = function (ctx) {
     '.gt-show{font-size:26px;line-height:2.1;padding:10px 6px}.gt-show .gt-lv{font-size:14px}' +
     '.gt-model{margin-top:10px;padding:4px 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:13px;font-weight:800}' +
     '.gt-vb{font-size:10.5px;font-weight:800;border-radius:8px;padding:1px 7px;background:#ede9fe;color:#5b21b6;margin-inline-start:6px;white-space:nowrap}' +
+    '.gt-sent{font-size:11.5px;font-weight:800;border-radius:8px;padding:2px 8px;background:#dcfce7;color:#166534}' +
     '.gp-btn.on{outline:2px solid #6d28d9}';
   document.head.appendChild(css);
 
@@ -88,9 +89,10 @@ window.GroupTasks = function (ctx) {
   function taskCard(t) {
     var allDone = Object.keys(t.g).every(function (k) { return t.g[k].st === 3; }), late = t.due && t.due < today() && !allDone;
     var d = ' data-t="' + t.id + '"';
+    var sent = ctx.sentTo ? ctx.sentTo(t) : [];
     return '<div class="gt-card"><div class="gt-head"><b>' + esc(t.title) + '</b>' +
       '<span class="gt-meta' + (late ? ' gt-late' : '') + '">' + (t.type === 'long' ? 'مهمة ممتدة' : 'مهمة صفية') + (t.due ? ' — الموعد ' + esc(t.due) + (late ? ' (فات الموعد)' : '') : '') + (allDone ? ' — اكتملت ✓' : '') + '</span>' +
-      '<span class="gt-meta">' + (t.hidden ? '🙈 مخفية عن الطلاب' : '📱 ظاهرة للطلاب') + '</span></div><div class="gt-head" style="margin-top:6px">' +
+      '<span class="gt-meta">' + (t.hidden ? '🙈 مخفية عن الطلاب' : '📱 ظاهرة للطلاب') + '</span>' + (sent.length ? '<span class="gt-sent">✓ أُرسلت إلى: ' + esc(sent.join('، ')) + '</span>' : '') + '</div><div class="gt-head" style="margin-top:6px">' +
       btn('t-show', '🖥 عرض الأسئلة', d) + btn('t-ans', answers[t.id] ? 'إخفاء الإجابات' : '👁 كل الإجابات', d) + btn('t-print', '🖨 طباعة', d) +
       btn('t-vis', t.hidden ? 'إظهار للطلاب' : 'إخفاء عن الطلاب', d) + btn('t-send', '📤 إرسال لكل الفصول', d) + btn('t-del', 'حذف', d, 'dng') + '</div>' +
       (hasVar(t) ? usedModels(t).map(function (m) {

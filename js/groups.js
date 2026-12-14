@@ -67,7 +67,7 @@ window.initGroups = function (TG) {
   // ===== واجهة النافذة =====
   var css = document.createElement('style');
   css.textContent =
-    '#gpModal{z-index:930}#gpEd{z-index:945}' +
+    '#gpModal{z-index:930}#gpEd{z-index:945}#gpSnd{z-index:947}' +
     '.gp-box{background:var(--card);border-radius:18px;width:100%;max-width:1180px;max-height:94vh;overflow:auto;padding:16px 18px;box-sizing:border-box}' +
     '.gp-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}.gp-head h3{margin:0;flex:1;font-size:18px}' +
     '.gp-x{border:none;background:var(--bg);color:var(--muted);width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer;font-weight:700}' +
@@ -109,7 +109,11 @@ window.initGroups = function (TG) {
     '.gp-wb .gp-tools{display:none}.gp-wb .gp-gn{font-size:24px}.gp-wb .gp-m{font-size:20px;padding:9px 2px}.gp-wb .gp-pts{font-size:32px}.gp-wb .gp-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.gp-wb .gp-cf{display:none}.gp-wb .gp-free,.gp-wb .gp-pin,.gp-wb .gp-hint{display:none}.gp-wb.gp-entry .gp-m:hover,.gp-wb.gp-entry .gp-seat:hover{background:#ccfbf1;border-radius:10px}.gp-wb .gp-mp{font-size:18px}' +
     '.gp-mp{font-size:12px;font-weight:800;color:#0f766e;background:#ccfbf1;border-radius:8px;padding:0 7px}' +
     '.gp-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.gp-keys button{font-family:inherit;font-size:24px;font-weight:800;padding:14px 0;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}.gp-keys button.neg{color:#b3263e}' +
-    '.gp-wbx{display:none}.gp-wb .gp-wbx{display:inline-block}';
+    '.gp-wbx{display:none}.gp-wb .gp-wbx{display:inline-block}' +
+    '.gp-sr{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px;font-weight:700}.gp-sr span{flex:1;color:var(--muted);font-size:12.5px}.gp-sr i{width:22px;text-align:center;font-style:normal}' +
+    '.gp-sr.run{background:#fef3c7;border-color:#fcd34d;color:#78350f}.gp-sr.run span{color:#92400e}.gp-sr.ok{background:#dcfce7;border-color:#86efac;color:#14532d}.gp-sr.ok span{color:#166534}.gp-sr.bad{background:#fee2e2;border-color:#fca5a5;color:#7f1d1d}.gp-sr.bad span{color:#991b1b}' +
+    '.gp-spin{display:inline-block;width:16px;height:16px;border:3px solid #f59e0b;border-top-color:transparent;border-radius:50%;animation:gpspin .8s linear infinite;vertical-align:middle}@keyframes gpspin{to{transform:rotate(360deg)}}' +
+    '.gp-sbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 12px}.gp-sbar div{height:100%;width:0;background:#0d9488;transition:width .3s}';
   document.head.appendChild(css);
 
   var modal = document.createElement('div');
@@ -145,6 +149,14 @@ window.initGroups = function (TG) {
     '<div class="gp-fm" id="gpEdB"></div><div class="gp-row" style="margin-top:14px" id="gpEdBtns"></div></div>';
   document.body.appendChild(ed);
 
+  // نافذة تقدّم الإرسال: تغطي الشاشة أثناء الإرسال فلا يُضغط الزر مرتين، ولا تُغلق حتى تظهر النتيجة
+  var snd = document.createElement('div');
+  snd.id = 'gpSnd'; snd.className = 'modal';
+  snd.innerHTML = '<div class="gp-box" style="max-width:480px" role="dialog" aria-live="polite"><div class="gp-head"><h3 id="gpSndT"></h3></div>' +
+    '<div id="gpSndM" style="font-size:13px;font-weight:700;line-height:1.8"></div><div class="gp-sbar"><div id="gpSndP"></div></div><div id="gpSndL"></div>' +
+    '<div class="gp-row" style="margin-top:14px"><button class="gp-btn pri" id="gpSndX" type="button"></button></div></div>';
+  document.body.appendChild(snd);
+
   var clsSel = $('gpClass');
   clsSel.innerHTML = TG.classSel.innerHTML;
   var nSel = $('gpN');
@@ -169,7 +181,9 @@ window.initGroups = function (TG) {
   function getMeta(c) { try { return JSON.parse(localStorage.getItem(MK(c)) || 'null') || {}; } catch (e) { return {}; } }
   function setMeta() { try { localStorage.setItem(MK(), JSON.stringify({ rev: baseRev, dirty: dirty })); } catch (e) {} }
   function hm(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' }); }
-  function devName(d) { return !d ? 'جهاز غير معروف' : d === DEV ? 'هذا الجهاز' : 'جهاز آخر (' + d + ')'; }
+  // teacher-grades.html يستبدل اسم الجهاز باسم «سجل العمليات» (… · رمز tg_dev)، فيُعدّ هو أيضًا هذا الجهاز
+  function isMe(d) { var id = ''; try { id = localStorage.getItem('tg_dev') || ''; } catch (e) {} return d === DEV || (!!id && String(d).slice(-(id.length + 3)) === ' · ' + id); }
+  function devName(d) { return !d ? 'جهاز غير معروف' : isMe(d) ? 'هذا الجهاز' : 'جهاز آخر (' + d + ')'; }
   function members(raw) { try { var d = typeof raw === 'string' ? JSON.parse(raw) : raw; return (d.groups || []).reduce(function (t, g) { return t + (g.m || []).length; }, 0); } catch (e) { return 0; } }
 
   // نسخ هذا الجهاز السابقة (آخر 6 لكل فصل)
@@ -246,7 +260,7 @@ window.initGroups = function (TG) {
           var why = (typeof d.rev === 'number' && typeof chk.rev === 'number' && chk.rev < d.rev)
             ? 'الشيت حفظ النسخة ' + d.rev + ' لكن القراءة أعادت النسخة القديمة ' + chk.rev + ' (غالبًا ذاكرة مؤقتة في الشبكة أو المتصفح)'
             : !a ? 'القراءة أعادت خانة فارغة'
-            : 'النسخة ' + chk.rev + (chk.dev && chk.dev !== DEV ? ' من ' + devName(chk.dev) : '') + ' تختلف عند الحرف ' + i + ' من ' + payload.length +
+            : 'النسخة ' + chk.rev + (chk.dev && !isMe(chk.dev) ? ' من ' + devName(chk.dev) : '') + ' تختلف عند الحرف ' + i + ' من ' + payload.length +
               ' (المرسل: «' + payload.substr(Math.max(0, i - 15), 30) + '» المقروء: «' + a.substr(Math.max(0, i - 15), 30) + '»، الطول ' + a.length + ')';
           throw new Error('القراءة من الشيت بعد الحفظ لم تطابق: ' + why);
         });
@@ -769,39 +783,68 @@ window.initGroups = function (TG) {
     if (S && dirty && !inflight && confirm('في هذا الجهاز تعديلات لم تُحفظ في الشيت. حفظها الآن؟\n(«إلغاء» يغلق النافذة وتبقى التعديلات على هذا الجهاز فقط)')) saveNow();
     modal.classList.remove('open'); $('gpBox').classList.remove('gp-wb');
   }
-  window.addEventListener('beforeunload', function (e) { if (S && (dirty || inflight)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (S && (dirty || inflight || sending)) { e.preventDefault(); e.returnValue = ''; } });
   $('gpClose').addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
 
   // يضيف المهمة إلى مجموعات كل فصل آخر. لا يُكتب على فصل إلا بعد قراءة بياناته من الشيت بنجاح.
+  // الإرسال مرتين لا يكرّر المهمة: الفصل الذي فيه المهمة نفسها (bid) يُتخطى.
+  var sending = false, SEND_TIMEOUT_MS = 60000;
+  // سجلّ على هذا الجهاز بالفصول التي تأكد وصول المهمة إليها، ليظهر على بطاقة المهمة
+  function sentTo(task) { try { return JSON.parse(localStorage.getItem('tg_groups_sent') || '{}')[task.bid || task.id] || {}; } catch (e) { return {}; } }
+  function markSent(bid, name) {
+    try {
+      var all = JSON.parse(localStorage.getItem('tg_groups_sent') || '{}'); if (!all[bid]) all[bid] = {};
+      all[bid][name] = 1;
+      var ks = Object.keys(all); while (ks.length > 60) delete all[ks.shift()];
+      localStorage.setItem('tg_groups_sent', JSON.stringify(all));
+    } catch (e) {}
+  }
   function sendAll(task) {
+    if (sending) return;
     var others = [].map.call(clsSel.options, function (o) { return { id: o.value, name: o.textContent }; }).filter(function (c) { return c.id !== CLS; });
     if (!others.length) return;
     if (!confirm('إرسال «' + task.title + '» إلى جميع مجموعات: ' + others.map(function (c) { return c.name; }).join('، ') + '؟')) return;
+    sending = true;
     if (!task.bid) { task.bid = task.id; save(); }
     var copy = JSON.stringify({ bid: task.bid, title: task.title, type: task.type, due: task.due, items: task.items, hidden: !!task.hidden });
-    var report = [];
+    var res = others.map(function () { return { k: '', t: 'في الانتظار' }; });
+    function draw() {
+      var done = res.filter(function (r) { return r.k === 'ok' || r.k === 'bad'; }).length, bad = res.filter(function (r) { return r.k === 'bad'; }).length, end = !sending;
+      $('gpSndT').textContent = !end ? '📤 جارٍ إرسال المهمة…' : bad ? '⚠ لم يكتمل الإرسال' : '✅ تم الإرسال';
+      $('gpSndM').textContent = !end ? 'انتظر حتى تنتهي كل الفصول (' + done + ' من ' + others.length + '). لا تغلق الصفحة.'
+        : (bad ? 'وصلت المهمة إلى ' + (others.length - bad) + ' من ' + others.length + '. يمكنك الإرسال مرة أخرى، ولن تتكرر في الفصول التي وصلتها.' : '«' + task.title + '» موجودة الآن في كل الفصول' + (task.hidden ? '، وهي مخفية عن الطلاب.' : '، وهي ظاهرة للطلاب.')) +
+          (dirty ? ' هذا الفصل: على هذا الجهاز فقط حتى تضغط «💾 حفظ في الشيت».' : '');
+      $('gpSndP').style.width = Math.round(100 * done / others.length) + '%';
+      $('gpSndL').innerHTML = others.map(function (c, i) {
+        var r = res[i];
+        return '<div class="gp-sr ' + r.k + '"><i>' + (r.k === 'run' ? '<b class="gp-spin"></b>' : r.k === 'ok' ? '✓' : r.k === 'bad' ? '✕' : '•') + '</i>' + esc(c.name) + '<span>' + esc(r.t) + '</span></div>';
+      }).join('');
+      $('gpSndX').disabled = !end; $('gpSndX').style.opacity = end ? '' : '.5';
+      $('gpSndX').textContent = end ? 'حسنًا' : 'جارٍ الإرسال…';
+    }
     // tries: إن حفظ جهاز آخر الفصلَ بين القراءة والكتابة يرفض الخادم، فنعيد القراءة ونضيف المهمة على الأحدث
-    function one(c, tries) {
-      tries = tries || 0;
+    // st.dead: انتهت مهلة هذا الفصل، فلا تُبدأ كتابة جديدة بعدها
+    function one(c, tries, st) {
       return TG.fetch(TG.URL + '?action=getGroups&classId=' + encodeURIComponent(c.id)).then(TG.parse).then(function (r) {
         if (!r || r.status !== 'success' || !r.data) throw new Error((r && r.message) || 'تعذّرت القراءة');
         var raw = r.data.data, rev = typeof r.data.rev === 'number' ? r.data.rev : undefined, data = raw ? JSON.parse(raw) : null;
-        if (!data || !data.groups || !data.groups.length) { report.push(c.name + ': لم تُرسل — لا توجد له مجموعات محفوظة في الشيت (افتح الفصل ووزّع مجموعاته أولًا)'); return null; }
+        if (!data || !data.groups || !data.groups.length) throw new Error('لا توجد له مجموعات محفوظة في الشيت. افتح الفصل ووزّع مجموعاته أولًا');
         if (!data.tasks) data.tasks = [];
-        if (data.tasks.some(function (x) { return x.bid === task.bid; })) { report.push(c.name + ': المهمة موجودة من قبل'); return null; }
+        if (data.tasks.some(function (x) { return x.bid === task.bid; })) return 'المهمة موجودة فيه من قبل، ولم تتكرر';
         var t = JSON.parse(copy); t.id = t.bid + '-' + c.id; t.g = {};
         var nv = 0; // كل مجموعة نموذج مختلف (أ، ب، ج، د ثم يتكرر)
         data.groups.forEach(function (g) { if (g.m && g.m.length) t.g[g.id] = { st: 0, done: [], v: nv++ % 4 }; });
-        if (!Object.keys(t.g).length) { report.push(c.name + ': لم تُرسل — مجموعاته بلا أعضاء'); return null; }
+        if (!Object.keys(t.g).length) throw new Error('مجموعاته بلا أعضاء');
         data.tasks.push(t);
         var payload = JSON.stringify(data);
-        if (payload.length > 45000) { report.push(c.name + ': لم تُرسل — بيانات الفصل كبيرة جدًا، احذف بعض مهامه القديمة'); return null; }
+        if (payload.length > 45000) throw new Error('بيانات الفصل كبيرة جدًا، احذف بعض مهامه القديمة');
+        if (st.dead) throw new Error('انتهت المهلة');
         return TG.fetch(TG.URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'saveGroups', classId: c.id, data: payload, baseRev: rev, dev: DEV }) }).then(TG.parse).then(function (w) {
           if (!w || w.status !== 'success') throw new Error((w && w.message) || 'تعذّر الحفظ');
           if (w.data && w.data.conflict) {
-            if (tries < 2) return one(c, tries + 1);
+            if (tries < 2 && !st.dead) return one(c, tries + 1, st);
             throw new Error('الفصل يُعدَّل الآن من جهاز آخر، أعد المحاولة');
           }
           // نسخة الجهاز لذلك الفصل تُحدَّث، إلا إن كان فيها تعديل لم يُرسل (فيُحسم عند فتحه: الشيت الأحدث يغلب)
@@ -809,19 +852,28 @@ window.initGroups = function (TG) {
             localStorage.setItem('tg_groups_' + c.id, payload);
             localStorage.setItem(MK(c.id), JSON.stringify({ rev: w.data && typeof w.data.rev === 'number' ? w.data.rev : null, dirty: false }));
           } catch (e) {}
-          report.push(c.name + ': أُرسلت ✓ (' + Object.keys(t.g).length + ' مجموعات)');
+          return 'أُرسلت إلى ' + Object.keys(t.g).length + ' مجموعات';
         });
-      }).catch(function (e) { report.push(c.name + ': لم تُرسل — ' + (e.message || 'خطأ')); });
+      });
     }
-    setSt('جارٍ الإرسال لبقية الفصول…');
-    others.reduce(function (p, c) { return p.then(function () { return one(c); }); }, Promise.resolve()).then(function () {
-      setSt('انتهى الإرسال');
-      alert(report.join('\n') + (dirty ? '\n\nهذا الفصل: المهمة على هذا الجهاز فقط حتى تضغط «💾 حفظ في الشيت».' : ''));
+    function step(c, i) {
+      var st = { dead: false }, timer;
+      res[i] = { k: 'run', t: 'جارٍ الإرسال…' }; draw();
+      return Promise.race([one(c, 0, st), new Promise(function (_, no) {
+        timer = setTimeout(function () { st.dead = true; no(new Error('تأخر الرد. أرسل مرة أخرى للتأكد، ولن تتكرر المهمة')); }, SEND_TIMEOUT_MS);
+      })]).then(function (t) { res[i] = { k: 'ok', t: t }; markSent(task.bid, c.name); },
+        function (e) { res[i] = { k: 'bad', t: e.message || 'خطأ' }; }).then(function () { clearTimeout(timer); draw(); });
+    }
+    draw(); snd.classList.add('open');
+    others.reduce(function (p, c, i) { return p.then(function () { return step(c, i); }); }, Promise.resolve()).then(function () {
+      sending = false; draw(); render();
     });
   }
+  $('gpSndX').addEventListener('click', function () { if (!sending) snd.classList.remove('open'); });
 
   if (window.GroupTasks) tasksUi = window.GroupTasks({
     state: function () { return S; }, save: save, render: render, esc: esc, dn: dn, level: level, sendAll: sendAll,
+    sentTo: function (t) { var m = sentTo(t); return [].filter.call(clsSel.options, function (o) { return o.value !== CLS && m[o.textContent]; }).map(function (o) { return o.textContent; }); },
     color: function (g) { return COLORS[g.c % 7]; }, score: scoreMember
   });
 

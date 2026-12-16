@@ -1192,11 +1192,14 @@
                 <option value="all">كل الفصول (ورقة لكل فصل)</option>
               </select>
             </label>
-            <label>الفترة
+            <label id="rkPerL">الفترة
               <select id="rkPeriod"><option value="1">الفترة الأولى (النصفي)</option><option value="2">الفترة الثانية (النهائي)</option></select>
             </label>
             <label>الترتيب حسب
-              <select id="rkMain"><option value="part">المشاركة (النقاط)</option><option value="plat">المنصة (نسبة التفاعل)</option><option value="total">المجموع (النصفي)</option>
+              <select id="rkMain"><option value="part">المشاركة (النقاط)</option><option value="plat">المنصة (نسبة التفاعل)</option><option value="total">مجموع درجات الفترة</option>
+                <option value="ex1">اختبار الفترة الأولى</option><option value="ex2">اختبار الفترة الثانية</option>
+                <option value="exSum">مجموع اختباري الفترتين</option><option value="exAvg">نصف مجموع اختباري الفترتين</option>
+                <option value="totSum">مجموع درجات الفترتين</option><option value="totAvg">نصف مجموع درجات الفترتين</option>
                 <option value="imp">الأكثر تقدّمًا في المشاركة</option><option value="impT">الأكثر تقدّمًا في المجموع (الثانية عن الأولى)</option></select>
             </label>
             <label id="rkExamBox">الاختبار في المجموع
@@ -1204,8 +1207,8 @@
             </label>
           </div>
           <div id="rkImpNote" style="display:none;font-size:11px;color:var(--muted);font-weight:700;margin-top:6px;line-height:1.7;"></div>
-          <div class="ct-lbl">يظهر بجانب اسم الطالب</div>
-          <div class="pc-checks">
+          <div class="ct-lbl" id="rkExLbl">يظهر بجانب اسم الطالب</div>
+          <div class="pc-checks" id="rkExChecks">
             <label id="rkExPartL"><input type="checkbox" id="rkExPart"> المشاركة</label>
             <label id="rkExPlatL"><input type="checkbox" id="rkExPlat"> المنصة</label>
             <label id="rkExTotalL"><input type="checkbox" id="rkExTotal"> المجموع</label>
@@ -4045,6 +4048,39 @@
     rkT1: 'المتميّزون', rkT2: 'المثابرون', rkT3: 'نحو القمة', rkV1: '30', rkV2: '35', rkWho: 'all', rkTopN: '15', rkBw: false, rkHide: false, rkCmp: true, rkTitle: '' };
   var RK_TIER_DEF = { count: ['30', '35'], score: ['85', '65'] };
   var RK_EX = { part: 'rkExPart', plat: 'rkExPlat', total: 'rkExTotal' };
+  // تصنيفات درجات الفترتين: p الفترات المطلوبة، half نصف المجموع، tot مجموع الدرجات لا الاختبار وحده
+  var RK_SPAN = {
+    ex1: { p: ['1'], label: 'اختبار ف١', title: 'ترتيب اختبار الفترة الأولى', per: 'الفترة الأولى', desc: 'حسب درجة اختبار الفترة الأولى' },
+    ex2: { p: ['2'], label: 'اختبار ف٢', title: 'ترتيب اختبار الفترة الثانية', per: 'الفترة الثانية', desc: 'حسب درجة اختبار الفترة الثانية' },
+    exSum: { p: ['1', '2'], label: 'الاختباران', title: 'ترتيب مجموع اختباري الفترتين', per: 'الفترتان', desc: 'حسب مجموع اختباري الفترتين' },
+    exAvg: { p: ['1', '2'], half: true, label: 'نصف الاختبارين', title: 'ترتيب اختباري الفترتين', per: 'الفترتان', desc: 'حسب نصف مجموع اختباري الفترتين' },
+    totSum: { p: ['1', '2'], tot: true, label: 'الفترتان', title: 'ترتيب مجموع درجات الفترتين', per: 'الفترتان', desc: 'حسب مجموع درجات الفترتين' },
+    totAvg: { p: ['1', '2'], tot: true, half: true, label: 'نصف الفترتين', title: 'ترتيب درجات الفترتين', per: 'الفترتان', desc: 'حسب نصف مجموع درجات الفترتين' }
+  };
+  // الفترات اللازم تحميلها غير الفترة المختارة
+  function rkAlso(){ var sp = RK_SPAN[rkMain()]; return sp ? sp.p : (rkMain() === 'impT' && rkPer() === '2' ? ['1'] : []); }
+  function rkHave(cid){ return !!rkCache[rkPer() + '|' + cid] && rkAlso().every(function(p){ return rkCache[p + '|' + cid]; }); }
+  // null = ليست للطالب درجة اختبار في إحدى الفترات المطلوبة
+  function rkSpanVal(s, sp){
+    var sum = 0;
+    for (var i = 0; i < sp.p.length; i++){
+      var d = rkCache[sp.p[i] + '|' + s._cls];
+      var x = d && d.students.filter(function(y){ return String(y.id) === String(s.id); })[0];
+      if (!x || pcEff(x, 'exam') === null) return null;
+      x._cls = s._cls;
+      if (sp.tot) sum += rkTotal(x, d.weights);
+      else {
+        var ei = x.examInfo, mode = ctEl('rkExamMode').value;
+        sum += !ei ? pcEff(x, 'exam') : mode === 'all' ? ei.eff : (mode === 'imp' ? Math.min(d.weights.exam, ei.raw + (ei.improve || 0)) : ei.raw);
+      }
+    }
+    return sp.half ? sum / 2 : sum;
+  }
+  function rkSpanMax(cid, sp){
+    var sum = 0;
+    sp.p.forEach(function(p){ var d = rkCache[p + '|' + cid]; if (d) sum += sp.tot ? rkWsum(d) : d.weights.exam; });
+    return (sp.half ? sum / 2 : sum) || 1;
+  }
   function rkMsg(t){ ctEl('rkStatus').textContent = t || ''; }
   function rkLoadPrefs(){
     var p = {};
@@ -4062,7 +4098,7 @@
   function rkPer(){ return ctEl('rkPeriod').value; }
   function rkMain(){ return ctEl('rkMain').value; }
   function rkCls(){ var v = ctEl('rkClass').value; return v === 'all' ? (ctEl('rkShow').value || CT_CLASSES[0]) : v; }
-  function rkLabel(m){ if (m === 'imp' || m === 'impT') return 'التقدّم'; return m === 'total' ? (rkPer() === '2' ? 'النهائي' : 'النصفي') : (m === 'plat' ? 'المنصة' : 'المشاركة'); }
+  function rkLabel(m){ if (RK_SPAN[m]) return RK_SPAN[m].label; if (m === 'imp' || m === 'impT') return 'التقدّم'; return m === 'total' ? (rkPer() === '2' ? 'النهائي' : 'النصفي') : (m === 'plat' ? 'المنصة' : 'المشاركة'); }
   function rkExtras(){ var m = rkMain(); return ['total', 'plat', 'part'].filter(function(x){ return x !== m && ctEl(RK_EX[x]).checked; }); }
   function rkUi(){
     var m = rkMain(), tn = ctEl('rkTierN').value, by = ctEl('rkTierBy').value;
@@ -4072,10 +4108,12 @@
     tOpt.disabled = rkPer() !== '2';
     if (m === 'impT' && rkPer() !== '2'){ ctEl('rkMain').value = m = 'imp'; }
     var imp = m === 'imp' || m === 'impT';
-    ctEl('rkExamBox').style.display = (m === 'total' || m === 'impT' || ctEl('rkExTotal').checked) ? '' : 'none';
-    ctEl('rkCert').style.display = imp ? 'none' : '';
+    ctEl('rkPerL').style.display = ctEl('rkExLbl').style.display = ctEl('rkExChecks').style.display = RK_SPAN[m] ? 'none' : '';
+    ctEl('rkExamBox').style.display = (RK_SPAN[m] || m === 'total' || m === 'impT' || ctEl('rkExTotal').checked) ? '' : 'none';
+    ctEl('rkCert').style.display = imp || RK_SPAN[m] ? 'none' : '';
     var nt = ctEl('rkImpNote'), dd = rkCache[rkPer() + '|' + rkCls()];
-    nt.style.display = imp ? '' : 'none';
+    nt.style.display = imp || RK_SPAN[m] ? '' : 'none';
+    if (RK_SPAN[m]) nt.textContent = 'من لم تُرصد له درجة اختبار ' + (RK_SPAN[m].p.length > 1 ? 'في إحدى الفترتين' : 'هذه الفترة') + ' لا يظهر في الورقة.';
     if (m === 'imp') nt.textContent = 'التقدّم = نقاط المشاركة في النصف الثاني من الفترة ناقص النصف الأول'
       + (dd && dd._halves ? ' (الأسابيع ' + dd._halves[2] + '–' + dd._halves[3] + ' مقابل ' + dd._halves[0] + '–' + dd._halves[1] + ')' : '')
       + '. تظهر في الورقة أسماء من تقدّموا فقط.';
@@ -4165,15 +4203,21 @@
 
   // ----- بناء ورقة فصل -----
   function rkSheet(d, cid){
-    var m = rkMain(), ex = rkExtras(), list = d.students.slice(), per = rkPer();
+    var m = rkMain(), ex = RK_SPAN[m] ? [] : rkExtras(), list = d.students.slice(), per = rkPer();
     list.forEach(function(s){ s._v = { part: rkVal(s, d, 'part'), plat: rkVal(s, d, 'plat'), total: rkVal(s, d, 'total') }; if (m === 'imp' || m === 'impT') s._v[m] = rkVal(s, d, m); });
+    var sp = RK_SPAN[m];
+    if (sp){
+      list.forEach(function(s){ s._v[m] = rkSpanVal(s, sp); });
+      list = list.filter(function(s){ return s._v[m] !== null; });
+    }
     var isImp = m === 'imp' || m === 'impT';
     // «الأكثر تقدّمًا» يعرض من تقدّموا فقط، فلا يظهر أحد بتراجعه
     if (isImp) list = list.filter(function(s){ return s._v[m] > 1e-9; });
     var mx = { part: Math.max.apply(null, list.map(function(s){ return s._v.part; }).concat([1])), plat: 100, total: rkWsum(d) || 1 };
+    if (sp) mx[m] = rkSpanMax(cid, sp);
     if (isImp) mx[m] = Math.max.apply(null, list.map(function(s){ return s._v[m]; }).concat([isImp && m === 'impT' ? 1 : 1]));
     // التعادل في البند الأساسي يُفصل بالبندين الآخرين ثم بالاسم
-    var ord = [m].concat(['total', 'plat', 'part'].filter(function(x){ return x !== m; }));
+    var ord = sp ? [m] : [m].concat(['total', 'plat', 'part'].filter(function(x){ return x !== m; }));
     list.sort(function(a, b){
       for (var i = 0; i < ord.length; i++){ var df = b._v[ord[i]] - a._v[ord[i]]; if (Math.abs(df) > 1e-9) return df; }
       return String(a.name).localeCompare(String(b.name), 'ar');
@@ -4214,11 +4258,12 @@
     var avg = n ? list.reduce(function(a, s){ return a + pct(s); }, 0) / n : null;
     // مقارنة الفصول: متوسط البند الأساسي في كل فصل
     var cls = null;
-    if (ctEl('rkCmp').checked && CT_CLASSES.every(function(q){ return rkCache[per + '|' + q] && (m !== 'impT' || rkCache['1|' + q]); })){
+    if (ctEl('rkCmp').checked && CT_CLASSES.every(rkHave)){
       var av = CT_CLASSES.map(function(q){
         var dd = rkCache[per + '|' + q], ss = dd.students, sum = 0;
-        ss.forEach(function(s){ sum += rkVal(s, dd, m); });
-        return ss.length ? sum / ss.length : 0;
+        var cnt = 0;
+        ss.forEach(function(s){ var v = sp ? rkSpanVal(s, sp) : rkVal(s, dd, m); if (v !== null){ sum += v; cnt++; } });
+        return cnt ? sum / cnt : 0;
       });
       var top = (m === 'part' || isImp) ? Math.max.apply(null, av.concat([1])) : mx[m];
       cls = CT_CLASSES.map(function(q, j){ return { label: ctClassName(q), pct: av[j] / top, txt: rkFmt(isImp ? m : (m === 'plat' ? 'plat' : 'total'), av[j]), me: q === cid }; });
@@ -4226,15 +4271,16 @@
     var hv = d._halves, desc = m === 'part' ? 'حسب نقاط المشاركة اليومية' : (m === 'plat' ? 'حسب نسبة التفاعل في المنصة'
       : m === 'imp' ? 'زيادة نقاط المشاركة' + (hv ? ' في الأسابيع ' + hv[2] + '–' + hv[3] + ' عن ' + hv[0] + '–' + hv[1] : '')
       : m === 'impT' ? 'زيادة نسبة المجموع في الفترة الثانية عن الأولى' : 'حسب المجموع من ' + mx.total);
+    if (sp) desc = sp.desc + ' من ' + mx[m];
     var title = ctEl('rkTitle').value.trim();
     var tl = ctEl('ctTeacher').value.trim();
     return {
       bw: ctEl('rkBw').checked, hideNums: ctEl('rkHide').checked,
-      title: (title || (m === 'imp' ? 'الأكثر تقدّمًا في المشاركة' : m === 'impT' ? 'الأكثر تقدّمًا في المجموع' : ('ترتيب ' + (m === 'total' ? 'درجات ' : '') + rkLabel(m)))) + ' — ' + ctClassName(cid),
-      sub: (per === '2' ? 'الفترة الثانية' : 'الفترة الأولى') + ' · ' + desc + ' · ' + ctHijri(),
+      title: (title || (sp ? sp.title : m === 'imp' ? 'الأكثر تقدّمًا في المشاركة' : m === 'impT' ? 'الأكثر تقدّمًا في المجموع' : ('ترتيب ' + (m === 'total' ? 'درجات ' : '') + rkLabel(m)))) + ' — ' + ctClassName(cid),
+      sub: (sp ? sp.per : per === '2' ? 'الفترة الثانية' : 'الفترة الأولى') + ' · ' + desc + ' · ' + ctHijri(),
       header: ctEl('ctHeader').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean).slice(0, 4),
       logo: ctLogo, teacher: tl ? (ctEl('ctTeacherLbl').value.trim() || 'معلم المادة') + ': ' + tl : '',
-      cols: [m].concat(ex).map(function(x){ return x === 'total' ? rkLabel(x) + ' /' + mx.total : rkLabel(x); }),
+      cols: [m].concat(ex).map(function(x){ return x === 'total' || RK_SPAN[x] ? rkLabel(x) + ' /' + mx[x] : rkLabel(x); }),
       podium: pod.length ? { name: ctEl('rkT0').value.trim() || 'أبطال الصدارة', rows: ranked(pod) } : null,
       tiers: groups.map(function(g, j){ return { name: tnames[j], rows: ranked(g) }; }),
       avg: avg, classes: cls, empty: isImp ? 'لا يوجد طلاب تقدّموا في هذه المقارنة بعد' : 'لا يوجد طلاب', classTitle: 'متوسط ' + rkLabel(m) + ' في الفصول'
@@ -4256,7 +4302,7 @@
     var need = (v === 'all' || ctEl('rkCmp').checked) ? CT_CLASSES : [v];
     rkMsg('جاري تحميل الطلاب...'); rkDraw();
     var jobs = need.map(function(c){ return rkFetch(c); });
-    if (rkMain() === 'impT' && rkPer() === '2') jobs = jobs.concat(need.map(function(c){ return rkFetch(c, '1'); }));
+    rkAlso().forEach(function(p){ jobs = jobs.concat(need.map(function(c){ return rkFetch(c, p); })); });
     Promise.all(jobs)
       .then(function(){ if (my !== rkReq) return; rkMsg(''); rkUi(); return RankDraw.fonts().then(rkDraw); })
       .catch(function(err){ if (my === rkReq) rkMsg('تعذّر التحميل: ' + err.message); });
@@ -4269,7 +4315,7 @@
     return new Promise(function(res){ cv.toBlob(res, ctEl('rkBw').checked ? 'image/png' : 'image/jpeg', .92); });
   }
   function rkReady(){
-    var miss = rkPagesList().filter(function(c){ return !rkCache[rkPer() + '|' + c] || (rkMain() === 'impT' && !rkCache['1|' + c]); });
+    var miss = rkPagesList().filter(function(c){ return !rkHave(c); });
     if (miss.length){ rkMsg('انتظر حتى يكتمل التحميل'); return false; }
     return true;
   }

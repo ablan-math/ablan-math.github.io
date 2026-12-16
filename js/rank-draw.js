@@ -129,11 +129,16 @@
     var foot = (cls ? 8 + cls.length * 5 : 0) + (o.teacher ? 6 : 0);
     var y2 = PH - M - foot, avail = y2 - y0 - 5; // 5 = سطر عناوين الأعمدة
     var tiers = (o.tiers || []).filter(function(t){ return t.rows && t.rows.length; });
-    var L = tiers.length ? (plan(tiers, avail, 1, 8.6, 6.6) || plan(tiers, avail, 2, 8.6, 4.4) || plan(tiers, avail, 2, 4.4, 2.6)) : null;
+    // عمودان دائمًا لتتشابه أوراق الفصول؛ العمود الواحد للقوائم القصيرة فقط
+    var nRows = tiers.reduce(function(a, t){ return a + t.rows.length; }, 0);
+    var L = tiers.length ? ((nRows <= 8 ? plan(tiers, avail, 1, 8.6, 6.6) : null) || plan(tiers, avail, 2, 8.6, 4.4) || plan(tiers, avail, 2, 4.4, 2.6)) : null;
     if (L){
       var colGap = 7, colW = L.cols === 1 ? PW - 2 * M : (PW - 2 * M - colGap) / 2;
-      var cwv = hide ? 0 : (L.cols === 1 ? 15 : 11), valsW = cwv * nE;
-      var nameW = L.cols === 1 ? 50 : 31;
+      // عمود البند الأساسي أعرض من أعمدة العوامل الإضافية
+      var cw0 = hide ? 0 : (L.cols === 1 ? 15 : 11), cwx = hide ? 0 : (L.cols === 1 ? 13 : (nE > 3 ? 7.5 : 9));
+      var valsW = cw0 + cwx * Math.max(0, nE - 1);
+      var nameW = L.cols === 1 ? 50 : (nE > 3 ? 28 : 31);
+      var colC = function(xl, j){ return xl + valsW - (j ? cw0 + (j - 1) * cwx + cwx / 2 : cw0 / 2); };
       var colX = function(ci){ return PW - M - ci * (colW + colGap); }; // الحافة اليمنى للعمود
       // عناوين الأعمدة
       for (var ci = 0; ci < L.cols; ci++){
@@ -141,14 +146,14 @@
         font(c, 700, 2.6);
         txt(c, 'الاسم', xr - 7, hy2, 'right', P.mute);
         if (!hide) (o.cols || []).forEach(function(lb, j){
-          fit(c, lb, cwv - 0.6, 2.6, j ? 700 : 800);
-          txt(c, lb, xl + valsW - j * cwv - cwv / 2, hy2, 'center', j ? P.mute : P.ink);
+          fit(c, lb, (j ? cwx : cw0) - 0.5, j ? 2.3 : 2.6, j ? 700 : 800);
+          txt(c, lb, colC(xl, j), hy2, 'center', j ? P.mute : P.ink);
         });
         if (o.avg !== null && o.avg !== undefined){
           var bl = xl + valsW + 2.5;
           c.strokeStyle = P.avg; c.lineWidth = 0.35; c.setLineDash([0.8, 0.7]);
           c.beginPath(); c.moveTo(bl, hy2 - 1.6); c.lineTo(bl, hy2 + 1.6); c.stroke(); c.setLineDash([]);
-          font(c, 700, 2.4); txt(c, 'متوسط الفصل', bl + 1.4, hy2, 'left', P.mute);
+          if (colW - valsW - nameW > 26){ font(c, 700, 2.4); txt(c, 'متوسط الفصل', bl + 1.4, hy2, 'left', P.mute); }
         }
       }
       var top = y0 + 5;
@@ -181,8 +186,8 @@
           c.beginPath(); c.moveTo(ax, my - th / 2 - 1); c.lineTo(ax, my + th / 2 + 1); c.stroke(); c.setLineDash([]);
         }
         if (!hide) (s.vals || []).forEach(function(v, j){
-          fit(c, v, cwv - 0.6, j ? fs * 0.85 : fs, j ? 700 : 800);
-          num(c, v, xl + valsW - j * cwv - cwv / 2, my + 0.2, 'center', j ? P.mute : P.ink);
+          fit(c, v, (j ? cwx : cw0) - 0.6, j ? fs * 0.75 : fs, j ? 700 : 800);
+          num(c, v, colC(xl, j), my + 0.2, 'center', j ? P.mute : P.ink);
         });
         c.strokeStyle = P.line; c.lineWidth = 0.2; c.beginPath(); c.moveTo(xl, y + rh); c.lineTo(xr, y + rh); c.stroke();
       });

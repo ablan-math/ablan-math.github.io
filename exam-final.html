@@ -277,6 +277,12 @@ button{font-family:'Cairo',sans-serif}
  .tools select{max-width:100%}.unit-switch a{padding:6px 9px;font-size:12.5px}.unit-switch .us-lbl{display:none}.panel h1{font-size:18px}.chips{flex-wrap:wrap;overflow:visible}.tab{padding:6px 9px;font-size:12.5px}
  .match{font-size:13.5px}.match th,.match td{padding:4px}.match .ms{width:62px}.match select{width:48px}.match .mv2{width:56px}.tf-line{flex-wrap:wrap}.tf-line .question-title{flex:1 1 75%}.tf-ch{margin-inline-start:auto}
 }
+.t-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:2px solid #28a745}
+.modal-content.off{width:min(760px,94vw);max-width:none;max-height:92vh;overflow:auto;text-align:right}
+.off-g{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.off-g label{display:flex;flex-direction:column;gap:3px;font-size:13.5px;font-weight:700;min-width:0}.off-g .w2{grid-column:1/-1}
+.off-g input,.off-g select{font:inherit;font-weight:400;font-size:15px;padding:7px 9px;border:1px solid #999;border-radius:6px;width:100%;box-sizing:border-box;background:#fff}
+.off-note{color:#b02a37;font-weight:700;margin:10px 0 0;font-size:14px}.off-used{margin:8px 0 0;font-size:14px}.off .modal-buttons{flex-wrap:wrap;margin-top:12px}
+@media(max-width:600px){.off-g{grid-template-columns:1fr}}
 </style>
 <script src="js/access-guard.js"></script>
 </head>
@@ -1752,7 +1758,51 @@ function buildExam(){
   exam.sec=out;exam.items=[...out.mcq,...out.tf,...out.fill,...out.match,...out.ess];
 }
 const ORDQ=['الأول','الثاني','الثالث','الرابع'];
+/* ================= الكليشة الرسمية (للمعلم فقط) =================
+   يختار المعلم الورقة والدور ويعدّل بيانات الترويسة، وتُحفظ على جهازه. لا تظهر للطالب ولا للزائر. */
+const OFF_KEY='ablan_official_v1',TEACH=AG.role==='teacher';
+const OFF_DEF={role:'الدور الأول',dept:'إدارة التعليم بالمنطقة الشرقية',school:'متوسطة الأمين',subject:'رياضيات',grade:'الثالث المتوسط',time:'ساعتان ونصف',year:'١٤٤٨ هـ',date:'',corr:'',rev:'',aud:'',teacher:'عبد العزيز خالد العبلان',closing:'انتهت الأسئلة، بالتوفيق والسداد لطلابي الأعزاء.'};
+const OFF_ROLES=['الدور الأول','الدور الثاني','الاختبار البديل'];
+const OFF_F=[['dept','إدارة التعليم'],['school','المدرسة'],['subject','المادة'],['grade','الصف'],['time','الزمن'],['year','العام الدراسي'],['date','اليوم والتاريخ (اختياري)'],['teacher','معلم المادة'],['corr','اسم المصحح (اختياري)'],['rev','اسم المراجع (اختياري)'],['aud','اسم المدقق (اختياري)'],['closing','عبارة الختام']];
+let off={on:false,cfg:{...OFF_DEF},used:{}};
+if(TEACH)try{const s=JSON.parse(localStorage.getItem(OFF_KEY)||'{}');off.cfg={...OFF_DEF,...s.cfg};off.used=s.used||{}}catch(e){}
+const offSave=()=>{try{localStorage.setItem(OFF_KEY,JSON.stringify({cfg:off.cfg,used:off.used}))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';').replace(/&#\d+;|\d/g,m=>m.length>1?m:'٠١٢٣٤٥٦٧٨٩'[m]);
+const offOn=()=>TEACH&&off.on;
+const paperName=()=>exam.model?MODELS[exam.model-1].t:`نسخة رقم ${ar(exam.seed)}`;
+const offTitle=()=>`اختبار نهاية الفصل الدراسي الأول (${esc(off.cfg.role)}) للعام الدراسي ${esc(off.cfg.year)}`;
+function offHeader(secs){const c=off.cfg,sg=n=>`<td>${esc(n)}</td>`;
+  return `<div class="official-header"><div class="header-col header-right"><p>المملكة العربية السعودية</p><p>وزارة التعليم</p><p>${esc(c.dept)}</p><p>${esc(c.school)}</p></div><div class="header-col header-center"><img src="https://ablan-math.github.io/img/education.png" alt="شعار وزارة التعليم" class="logo" onerror="this.style.display='none'"></div><div class="header-col header-left"><p>المادة: ${esc(c.subject)}</p><p>الصف: ${esc(c.grade)}</p><p>الزمن: ${esc(c.time)}</p>${c.date?`<p>التاريخ: ${esc(c.date)}</p>`:''}<p>عدد الصفحات: ٤</p></div></div>
+  <div class="ex-title">${offTitle()}</div>
+  <div class="stu"><span><b>اسم الطالب:</b> ...........................................................</span><span><b>رقم الجلوس:</b> ......................</span></div>
+  <table class="gr-tb"><tr><th>السؤال</th>${secs.map((_,i)=>`<th>${ORDQ[i]}</th>`).join('')}<th>المجموع</th><th>الدرجة كتابة</th><th>المصحح</th><th>المراجع</th><th>المدقق</th></tr><tr><th>الدرجة</th>${secs.map(s=>`<td><i>${ar(s)}</i></td>`).join('')}<td><i>${ar(40)}</i></td><td></td>${sg(c.corr)}${sg(c.rev)}${sg(c.aud)}</tr></table>`}
+function openOff(){
+  if(!TEACH)return;
+  const c=off.cfg,cur=exam.items.length?`<option value="cur">الورقة المفتوحة الآن (${paperName()})</option>`:'';
+  let m=document.getElementById('off-modal');if(!m){m=document.createElement('div');m.id='off-modal';m.className='modal-overlay';m.onclick=e=>{if(e.target===m)closeOff()};document.body.appendChild(m)}
+  m.innerHTML=`<div class="modal-content off" role="dialog" aria-label="إعداد اختبار رسمي"><h2>إعداد اختبار رسمي</h2>
+   <div class="off-g"><label>الورقة<select id="of-paper">${cur}<optgroup label="نسخة جديدة لم يرها الطلاب">${Object.entries(LAYOUTS).map(([k,l])=>`<option value="g${k}">نسخة جديدة: ${l.n}</option>`).join('')}</optgroup><optgroup label="النماذج المتاحة للطلاب مع حلولها">${MODELS.map((x,i)=>`<option value="m${i+1}">${x.t}</option>`).join('')}</optgroup></select></label>
+   <label>نوع الاختبار<select id="of-role">${OFF_ROLES.map(r=>`<option${r===c.role?' selected':''}>${r}</option>`).join('')}</select></label>
+   ${OFF_F.map(([k,t])=>`<label${k==='closing'?' class="w2"':''}>${t}<input type="text" id="of-${k}" value="${esc(c[k])}"></label>`).join('')}</div>
+   <p class="off-note" id="of-warn"></p><p class="off-used" id="of-used"></p>
+   <div class="modal-buttons"><button class="btn btn-green" onclick="applyOff(true)">اعتماد وطباعة</button><button class="btn" onclick="applyOff()">اعتماد وعرض الورقة</button>${off.on?'<button class="btn btn-amber" onclick="endOff()">العودة للكليشة التدريبية</button>':''}<button class="btn btn-gray" onclick="closeOff()">إلغاء</button></div></div>`;
+  const p=document.getElementById('of-paper'),r=document.getElementById('of-role');
+  if(cur===''||exam.model)p.value='g'+(exam.model?exam.layout:1);
+  const upd=()=>{const open=p.value[0]==='m'||(p.value==='cur'&&exam.model);document.getElementById('of-warn').textContent=open?'⚠ هذا النموذج منشور للطلاب مع حله. للاختبار الفعلي اختر نسخة جديدة.':'';
+    const u=off.used[r.value];document.getElementById('of-used').innerHTML=u?`آخر ورقة طُبعت لـ«${r.value}»: ${u.m?MODELS[u.m-1].t:'نسخة رقم '+ar(u.s)} <button class="btn btn-gray" onclick="reopenOff()">افتحها</button>`:''};
+  p.onchange=r.onchange=upd;upd();m.style.display='flex'}
+function closeOff(){const m=document.getElementById('off-modal');if(m)m.style.display='none'}
+function readOff(){off.cfg.role=document.getElementById('of-role').value;OFF_F.forEach(([k])=>off.cfg[k]=document.getElementById('of-'+k).value.trim());offSave()}
+function showOff(print){off.on=true;setMode('exam');renderExam();closeOff();if(print)askPrint()}
+function applyOff(print){
+  const v=document.getElementById('of-paper').value;readOff();off.on=true;
+  if(v[0]==='m')openModel(+v.slice(1));else if(v[0]==='g')openGen(rseed(),+v[1]);
+  showOff(print)}
+function reopenOff(){const u=off.used[document.getElementById('of-role').value];readOff();off.on=true;if(u.m)openModel(u.m);else openGen(u.s,u.l);showOff()}
+function endOff(){off.on=false;closeOff();renderExam()}
+function noteOffPrint(){if(offOn()){off.used[off.cfg.role]={m:exam.model,s:exam.seed,l:exam.layout};offSave()}}
 function headerHTML(secs){
+  if(offOn())return offHeader(secs);
   return `<div class="official-header"><div class="header-col header-right"><p>المملكة العربية السعودية</p><p>وزارة التعليم</p><p>إدارة التعليم بالمنطقة الشرقية</p><p>متوسطة الأمين</p></div><div class="header-col header-center"><img src="https://ablan-math.github.io/img/education.png" alt="شعار وزارة التعليم" class="logo" onerror="this.style.display='none'"></div><div class="header-col header-left"><p>المادة: رياضيات</p><p>الصف: الثالث المتوسط</p><p>الزمن: ساعتان ونصف</p><p>عدد الصفحات: ٤</p></div></div>
   <div class="ex-title">نموذج تدريبي لاختبار نهاية الفصل الدراسي الأول (الدور الأول)${exam.model?' — '+MODELS[exam.model-1].t:''}</div>
   <div class="stu"><span><b>اسم الطالب:</b> ...........................................................</span><span><b>رقم الجلوس:</b> ......................</span></div>
@@ -1768,7 +1818,7 @@ function renderExam(){
   seedRng(exam.seed*5+exam.salt*11+3);let tg=[];while(tg.length<s.mcq.length)tg.push(...shuf([0,1,2,3]));
   const M=i=>itemHTML(s.mcq[i],i+1,exam.salt,false,tg[i]),rg=(a,b)=>{let h='';for(let i=a;i<b;i++)h+=M(i);return h};
   const secs=[sum(s.mcq),sum(s.tf)+(L.fl&&L.es.length?0:0)];if(s.fill.length)secs.push(sum(s.fill));if(s.match.length)secs.push(sum(s.match));if(s.ess.length)secs.push(sum(s.ess));
-  const name=exam.model?MODELS[exam.model-1].t:`رقم النسخة: ${ar(exam.seed)}`;
+  const name=offOn()?`${esc(off.cfg.subject)} — ${esc(off.cfg.grade)} — ${esc(off.cfg.role)}`:exam.model?MODELS[exam.model-1].t:`رقم النسخة: ${ar(exam.seed)}`;
   const page=(n,h,o='')=>`<div class="page"><div class="page-content"><div class="pc-in"${o}>${h}</div></div><div class="page-footer"><span>${name}</span><span>صفحة ${ar(n)} من ٤</span></div></div>`;
   const v=document.getElementById('exam-view'),q1=secBar(0,'اختر الإجابة الصحيحة في كل مما يأتي',secs[0]);
   if(AG.guest){v.innerHTML=page(1,headerHTML(secs)+q1+`<div class="questions-grid">${rg(0,3)}</div>`+AG.lockCard('تظهر هنا أول ٣ أسئلة فقط. سجّل دخولك لعرض الاختبار كاملًا والتصحيح والحلول والطباعة.')).replace(' من ٤','');return}
@@ -1777,7 +1827,7 @@ function renderExam(){
   let qi=2,p4='';
   if(s.fill.length)p3+=secBar(qi,'أكمل الفراغ بما يناسبه',secs[qi++])+`<div class="questions-grid">${s.fill.map((it,i)=>itemHTML(it,i+1)).join('')}</div>`;
   if(s.match.length)p3+=secBar(qi,s.match[0].q.t,secs[qi++])+`<div class="questions-grid">${itemHTML(s.match[0],1)}</div>`;
-  const close='<div class="closing-statement"><p>انتهت الأسئلة، بالتوفيق والسداد لطلابي الأعزاء.</p><p>أستاذكم: عبد العزيز خالد العبلان</p></div>';
+  const close=offOn()?`<div class="closing-statement"><p>${esc(off.cfg.closing)}</p>${off.cfg.teacher?`<p>معلم المادة: ${esc(off.cfg.teacher)}</p>`:''}</div>`:'<div class="closing-statement"><p>انتهت الأسئلة، بالتوفيق والسداد لطلابي الأعزاء.</p><p>أستاذكم: عبد العزيز خالد العبلان</p></div>';
   if(s.ess.length){const on3=s.fill.length?0:s.ess.length===5?2:1,E=(a,b)=>`<div class="essay-questions-container">${s.ess.slice(a,b).map((it,i)=>itemHTML(it,a+i+1)).join('')}</div>`,bar=secBar(qi,'أجب عن المسائل الآتية موضحًا خطوات الحل',secs[qi]);
     if(on3)p3+=bar+E(0,on3);p4=(on3?'':bar)+E(on3,s.ess.length)+close}
   else p3+=close;
@@ -1813,6 +1863,7 @@ const CHN={1:'المعادلات الخطية',2:'العلاقات والدوا�
 function renderModels(){
   document.getElementById('models-view').innerHTML=`
   <div class="panel intro"><h1>الاختبار النهائي — رياضيات ثالث متوسط، الفصل الدراسي الأول</h1><p>نماذج من ٤٠ درجة تغطي الفصول الخمسة، بالشكل المعتاد في اختبارات نهاية الفصل. افتح نموذجًا، أجب عنه، ثم اضغط «تصحيح الاختبار» لترى درجتك وطريقة حل كل سؤال.</p></div>
+  ${TEACH?`<div class="panel t-panel"><div><h2>للمعلم: إعداد اختبار رسمي</h2><p>اختر الورقة ونوع الاختبار (الدور الأول أو الثاني أو البديل)، وعدّل بيانات الكليشة، ثم اطبع.</p></div><button class="btn btn-green" onclick="openOff()">إعداد اختبار رسمي</button></div>`:''}
   <div class="m-grid">${MODELS.map((m,i)=>`<button class="m-card" onclick="openModel(${i+1})"><span class="m-n">${ar(i+1)}</span><span class="m-b"><b>${m.t}</b><small>${m.d}</small></span></button>`).join('')}
    <button class="m-card gen" onclick="newVersion();setMode('exam')"><span class="m-n">🎲</span><span class="m-b"><b>نموذج تدريبي جديد</b><small>أرقام مختلفة في كل مرة، بعدد لا ينتهي من النسخ</small></span></button></div>
   <div class="panel"><h2>أفكار تتكرر في الاختبارات النهائية</h2><p class="sub">اضغط أي فكرة لتتدرب على أسئلة منها.</p>
@@ -1852,7 +1903,7 @@ function showSol(uid){
   document.getElementById('sol-foot').innerHTML=(mode==='review'?`<button class="btn sim-btn" onclick="closeSol();similar(${uid})">🔄 جرّب سؤالًا مشابهًا</button>`:'')+`<button class="btn btn-gray" onclick="closeSol()">إغلاق</button>`;
   document.getElementById('sol-modal').style.display='flex';document.querySelector('.modal-content.sol').scrollTop=0}
 function closeSol(){document.getElementById('sol-modal').style.display='none'}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSol();closePrint()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSol();closePrint();closeOff()}});
 
 /* ================= الأحداث ================= */
 document.addEventListener('click',e=>{
@@ -1946,6 +1997,7 @@ body{background:#fff;padding:0;margin:0;display:block;width:210mm}
 .gq svg{width:150px;height:150px}
 .has-gq{display:grid!important;grid-template-columns:1fr}
 .closing-statement{padding-top:8px}
+.page.print-ans .ex-title::after{content:' — نموذج الإجابة'}
 `;
 const s=document.createElement('style');s.id='print-fit-css';
 s.textContent='@media print{'+PRINTCSS+'}\nhtml.fitmode{'+PRINTCSS+'}';
@@ -1973,7 +2025,7 @@ function setAnsPages(){
   pgs.forEach(p=>{const c=p.cloneNode(true);c.classList.add('print-ans','print-copy');c.querySelectorAll('input,svg clipPath').forEach(i=>i.removeAttribute('name'));v.appendChild(c)});
 }
 function clearAnsPages(){document.querySelectorAll('.print-copy').forEach(e=>e.remove());document.querySelectorAll('.page.print-ans').forEach(e=>e.classList.remove('print-ans'))}
-function enterPrint(){if(mode!=='exam')return;const b=document.body.classList;if(b.contains('show-key')){keyWasOn=true;printAns=true;b.remove('show-key')}setAnsPages();document.documentElement.classList.add('fitmode');fitPages()}
+function enterPrint(){if(mode!=='exam')return;noteOffPrint();const b=document.body.classList;if(b.contains('show-key')){keyWasOn=true;printAns=true;b.remove('show-key')}setAnsPages();document.documentElement.classList.add('fitmode');fitPages()}
 function leavePrint(){document.documentElement.classList.remove('fitmode');clearAnsPages();if(keyWasOn)document.body.classList.add('show-key');printAns=keyWasOn=false;document.querySelectorAll('.pc-in').forEach(e=>e.style.zoom='')}
 window.addEventListener('beforeprint',enterPrint);window.addEventListener('afterprint',leavePrint);
 
@@ -1985,6 +2037,7 @@ window.addEventListener('beforeprint',enterPrint);window.addEventListener('after
   if(n>=1&&n<=MODELS.length)openModel(n);
   else if(v){openGen(Math.min(99999,v),LAYOUTS[l]?l:1);setMode('exam')}
   else setMode('models');
+  if(TEACH)document.getElementById('grade-all-btn').insertAdjacentHTML('beforebegin','<button class="btn btn-green" id="off-btn" onclick="openOff()">🏛 اختبار رسمي</button>');
   if(AG.role==='teacher'){const sw=document.querySelector('.unit-switch');if(sw)sw.insertAdjacentHTML('beforeend','<span class="t-badge">👨‍🏫 وضع المعلم: الطباعة بدون علامة مائية</span>')}
 })();
 </script>

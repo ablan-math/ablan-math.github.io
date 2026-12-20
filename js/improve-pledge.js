@@ -2,7 +2,7 @@
 // ImprovePledge.html({ pages:[{cls, names:[]}], period, small, full, header:[], logo, teacher, date }) ← مستند HTML كامل جاهز للطباعة.
 (function(){
   "use strict";
-  var MAX_ROWS = 32; // أقصى عدد أسماء في الورقة مع بقاء مساحة للتوقيع؛ ما زاد ينتقل إلى ورقة ثانية تتكرر فيها الشروط
+  var MAX_ROWS = 40; // ورقة واحدة لكل فصل؛ ما زاد على 40 طالبًا ينتقل إلى ورقة ثانية تتكرر فيها الشروط
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ar(n){ return String(n).replace(/\d/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[d]; }).replace('.', '٫'); }
   function num(v){ return Math.round(v * 100) / 100; }
@@ -46,7 +46,7 @@
       + '<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"><style>'
       + '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000}'
       + 'body{font-family:Cairo,Tahoma,sans-serif;font-size:10.5pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
-      + '.pg{width:210mm;height:296.5mm;padding:8mm 11mm;display:flex;flex-direction:column;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}'
+      + '.pg{width:210mm;height:296.5mm;padding:6mm 11mm;display:flex;flex-direction:column;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}'
       + 'header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:9pt;min-height:15mm}.lg img{height:15mm;max-width:40mm;object-fit:contain;display:block}.inf{justify-self:end}'
       + 'h1{margin:1mm 0 .5mm;text-align:center;font-size:16pt;line-height:1.35}p{margin:0}.lead{text-align:center;font-size:10pt;margin-bottom:1.5mm}'
       + '.opts{display:grid;grid-template-columns:1.25fr 1fr;gap:3mm;margin-bottom:2.5mm}.op{border:.4mm solid #000;border-radius:2mm;padding:1.2mm 2.5mm;font-size:9pt}'
@@ -64,7 +64,7 @@
       var st = pg.querySelector('.st'), n = st.tBodies[0].rows.length, mm = pg.offsetWidth / 210;
       if (!n) return;
       st.style.setProperty('--rh', '0');
-      var used = 16 * mm;
+      var used = 12 * mm;
       Array.prototype.forEach.call(pg.children, function(el){
         var cs = doc.defaultView.getComputedStyle(el);
         used += (el === st ? st.tHead.offsetHeight : el.offsetHeight) + (el.tagName === 'FOOTER' ? 0 : parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);

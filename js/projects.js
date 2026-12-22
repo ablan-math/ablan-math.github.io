@@ -189,5 +189,22 @@ window.STUDENT_PROJECTS = [
     featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
+  },
+  {
+    id: 'sp_11',
+    title: 'رادار الطريقة',
+    creator: 'كريم محمد الداغستاني',
+    group: 'الطوسي',
+    groupRole: 'قائد',
+    classLabel: 'الصف الثالث المتوسط / ٤',
+    topic: 'الفصل ٥: أنظمة المعادلات الخطية — مرتبطة بالدرس ٥-٥',
+    lessons: ['c5_l5'],
+    desc: 'ارصد الإشارة في معاملات النظام، ثم اختر الطريقة الأنسب: التعويض، أو الحذف بالجمع أو الطرح أو الضرب. ٣ مستويات، و٥ أنظمة في كل مستوى.',
+    path: 'projects/sp_11/index.html',
+    icon: '📡',
+    color: '#0369a1',
+    featured: false,
+    published: '2026-12',
+    rating: [1, 3, 5, 3, 2]
   }
 ];

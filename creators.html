@@ -194,7 +194,7 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
     <button class="x" id="pl-x" type="button">إغلاق ✕</button>
   </div>
   <iframe id="pl-f" title="لعبة الطالب"></iframe>
-  <div class="pl-bar" id="pl-bar"><span class="msg" id="pl-msg"></span><button class="thank" id="pl-thank" type="button" hidden>❤️ اشكر المبدع</button></div>
+  <div class="pl-bar" id="pl-bar"><span class="msg" id="pl-msg"></span><button class="thank" id="pl-retry" type="button" style="background:#0369a1" hidden>🔄 أعد الحفظ</button><button class="thank" id="pl-thank" type="button" hidden>❤️ اشكر المبدع</button></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -208,13 +208,13 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   var $ = function (id) { return document.getElementById(id); };
   var AR = function (n) { return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var fmt = function (v) { return AR(Math.round((+v || 0) * 10) / 10); };
+  var fmt = function (v) { return AR(Math.round((+v || 0) * 10) / 10).replace('.', '٫'); };
 
   var student = null;
   try { student = JSON.parse(localStorage.getItem('currentStudent') || 'null'); } catch (e) { student = null; }
   var isTeacher = !!(student && student.role === 'teacher');
   var canSave = !!(student && student.id && student.classIdentifier && !isTeacher);
-  var board = null, current = null, savedThisRound = false, filter = 'all';
+  var board = null, current = null, saving = {}, unsaved = {}, retry = null, filter = 'all';
 
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('on'); }, 3200); }
 
@@ -322,7 +322,7 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   function openPlayer(id) {
     var p = PROJECTS.filter(function (x) { return x.id === id; })[0];
     if (!p) return;
-    current = p; savedThisRound = false;
+    current = p; retry = null; $('pl-retry').hidden = true;
     $('pl-title').textContent = p.title;
     $('pl-by').textContent = creatorText(p) + ' — شكراً للمبدع';
     $('pl-thank').hidden = true;
@@ -344,16 +344,23 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
     var d = ev.data || {};
     if (d.type !== 'BOMB_DEFUSAL_COMPLETE' && d.type !== 'PROJECT_COMPLETE') return;
     var score = Math.max(0, Math.min(5, +d.score || 0));
-    if (savedThisRound) return;
-    savedThisRound = true;
-    if (!canSave) { savedThisRound = false; setMsg('نتيجتك ' + fmt(score) + ' من ٥. ' + (isTeacher ? '(وضع المعلم)' : 'سجّل الدخول لتُحسب.')); return; }
-    setMsg('نتيجتك ' + fmt(score) + ' من ٥… جارٍ الحفظ');
-    var p = current;
-    api('saveProjectPlay', { studentId: student.id, classId: student.classIdentifier, projectId: p.id, score: score, title: p.title })
+    if (!canSave) { setMsg('نتيجتك ' + fmt(score) + ' من ٥. ' + (isTeacher ? '(وضع المعلم)' : 'سجّل الدخول لتُحسب.')); return; }
+    var busy = saving[current.id];
+    if (busy != null && busy >= score) return;   // الرسالة نفسها مكررة، أو نتيجة أعلى قيد الحفظ
+    save(current, score, 0);
+  });
+
+  // حفظ النتيجة: محاولة ثانية تلقائية، ثم زر «أعد الحفظ» حتى لا تضيع نتيجة الطالب
+  function save(p, score, tries) {
+    var here = function () { return current === p; };   // قد يغلق الطالب اللعبة أو يفتح غيرها أثناء الحفظ
+    saving[p.id] = score;
+    if (here()) { retry = null; $('pl-retry').hidden = true; setMsg('نتيجتك ' + fmt(score) + ' من ٥… جارٍ الحفظ'); }
+    api('saveProjectPlay', { studentId: student.id, classId: student.classIdentifier, projectId: p.id, score: Math.max(score, unsaved[p.id] || 0), title: p.title })
       .then(function (data) {
-        savedThisRound = false;   // جولة جديدة داخل اللعبة تُحفظ أيضاً (تُحفظ أفضل نتيجة)
+        if (saving[p.id] === score) delete saving[p.id]; delete unsaved[p.id];
         board = Object.assign({}, board || {}, { me: data.me, projects: data.projects });
         var m = (data.me.played || {})[p.id] || {};
+        if (!here()) { renderGrid(); renderMe(); toast('✔ حُفظت نتيجتك في «' + p.title + '»'); return; }
         if (m.own) { setMsg('✔ حُفظت نتيجتك. هذه لعبتك، فلا تُحسب لك نقاط زمالة منها.'); return; }
         setMsg('✔ حُفظت! نتيجتك ' + fmt(score) + ' من ٥، وأفضل نتيجة لك ' + fmt(m.best) + '. مجموع نقاط الزمالة: ' + fmt(data.me.points));
         $('pl-thank').hidden = false;
@@ -361,8 +368,17 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
         $('pl-thank').textContent = m.thanked ? '❤️ شكرتَ المبدع' : '❤️ اشكر المبدع';
         toast('🤝 أحسنت! دعمتَ زميلك المبدع');
       })
-      .catch(function () { savedThisRound = false; setMsg('تعذّر الحفظ الآن. أكمل جولة أخرى أو حاول لاحقاً.'); });
-  });
+      .catch(function () {
+        if (saving[p.id] !== score) return;   // بدأ حفظ نتيجة أعلى
+        if (tries < 1) { setTimeout(function () { if (saving[p.id] === score) save(p, score, tries + 1); }, 2500); return; }
+        delete saving[p.id]; unsaved[p.id] = Math.max(score, unsaved[p.id] || 0);   // تُرسل مع الحفظ التالي
+        if (!here()) { toast('تعذّر حفظ نتيجتك في «' + p.title + '»'); return; }
+        retry = function () { save(p, score, 1); };
+        $('pl-retry').hidden = false;
+        setMsg('نتيجتك ' + fmt(score) + ' من ٥ لم تُحفظ بعد. تأكد من الإنترنت ثم أعد الحفظ.');
+      });
+  }
+  $('pl-retry').addEventListener('click', function () { if (retry) retry(); });
 
   $('pl-thank').addEventListener('click', function () {
     if (!current || !canSave) return;

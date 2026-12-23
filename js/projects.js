@@ -206,5 +206,22 @@ window.STUDENT_PROJECTS = [
     featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
+  },
+  {
+    id: 'sp_12',
+    title: 'مجلة الجبر التفاعلية',
+    creator: 'تركي حسن بحول',
+    group: 'الخيام',
+    groupRole: 'قائد',
+    classLabel: 'الصف الثالث المتوسط / ٤',
+    topic: 'الفصل ٥: أنظمة المعادلات الخطية — مرتبطة بالدرس ٥-٢',
+    lessons: ['c5_l2'],
+    desc: 'ابنِ المعادلتين من الموقف بنفسك، ثم عوّض ورتّب واكتب الحل. ٩ فقرات في ٤ جولات، والمساعدة تُفتح بعد أول محاولة.',
+    path: 'projects/sp_12/index.html',
+    icon: '📰',
+    color: '#0f766e',
+    featured: false,
+    published: '2026-12',
+    rating: [2, 3, 5, 3, 2]
   }
 ];

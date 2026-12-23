@@ -8,8 +8,8 @@
   var CH = { 1: { n: 'المعادلات الخطية', h: 19, o: [6, 16, 5] }, 2: { n: 'العلاقات والدوال الخطية', h: 19, o: [14, 25, 6] }, 3: { n: 'الدوال الخطية', h: 18, o: [4, 13, 4] }, 4: { n: 'المتباينات الخطية', h: 17, o: [8, 16, 5] }, 5: { n: 'أنظمة المعادلات الخطية', h: 22, o: [5, 12, 6] } };
   var LV = ['المعرفة', 'التطبيق', 'الاستدلال'];
   /* تصنيف فقرات اختبارات الفترة حسب المولّد: المعرفة للمفاهيم والتعاريف، والاستدلال للمسائل الحياتية */
-  var KN = ['tc0', 'tc1', 'tc2', 'tc3', 'tc4', 'tc5', 'tc6', 'tc7', 'tc8', 'tc9', 'tc10', 'tc11', 'tc12', 'tc13', 'tc14', 'tc15', 'tc16', 'tc17', 'tc18', 'tc19', 'tc20', 'tc21', 'tc22', 'si_read', 'sys_type', 'best_method', 'fl_yint'];
-  var RE = ['abs_word', 'w_eq', 'w_rate', 'w_seq', 'si_word', 'w_pred', 'es_pred', 'ineq_word', 'w_ineq', 'sys_app', 'sys_model', 'es_word', 'sys_tbl'];
+  var KN = ['tc0', 'tc1', 'tc2', 'tc3', 'tc4', 'tc5', 'tc6', 'tc7', 'tc8', 'tc9', 'tc10', 'tc11', 'tc12', 'tc13', 'tc14', 'tc15', 'tc16', 'tc17', 'tc18', 'tc19', 'tc20', 'tc21', 'tc22', 'si_read', 'sys_type', 'best_method', 'fl_yint', 'identity', 'nosol', 'translate', 'indep', 'isfunc', 'linear', 'assoc', 'nl_read', 'comp_read'];
+  var RE = ['abs_word', 'w_eq', 'w_rate', 'w_seq', 'si_word', 'w_pred', 'es_pred', 'ineq_word', 'w_ineq', 'sys_app', 'sys_model', 'es_word', 'sys_tbl', 'seq_word_es'];
   function level(gid, text) {
     if (gid === 'si_write') return /التكلفة/.test(text || '') ? 2 : 1;
     return KN.indexOf(gid) >= 0 ? 0 : RE.indexOf(gid) >= 0 ? 2 : 1;

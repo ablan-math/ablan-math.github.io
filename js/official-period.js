@@ -52,7 +52,7 @@
       F.map(function (f) { return '<label>' + f[1] + '<input type="text" id="op-' + f[0] + '" value="' + esc(c[f[0]]) + '"></label>'; }).join('') + '</div>' +
       '<p class="op-used" id="op-used"></p><div class="modal-buttons"><button class="btn btn-green" onclick="OfficialPeriod.apply(true)">اعتماد وطباعة</button><button class="btn" onclick="OfficialPeriod.apply()">اعتماد وعرض الورقة</button>' + (on ? '<button class="btn btn-amber" onclick="OfficialPeriod.end()">العودة للكليشة التدريبية</button>' : '') + '<button class="btn btn-gray" onclick="OfficialPeriod.close()">إلغاء</button></div></div>';
     var r = $('op-role'), p = $('op-paper');
-    function showUsed() { var u = used[r.value]; $('op-used').innerHTML = u ? 'آخر ورقة طُبعت لـ«' + ROLES[r.value] + '»: نسخة رقم ' + ar(+u.s) + (u.t === 'improve' ? ' (٣ أسئلة مقالية)' : '') + ' <button class="btn btn-gray" onclick="OfficialPeriod.reopen()">افتحها</button>' : ''; }
+    function showUsed() { var u = used[r.value]; $('op-used').innerHTML = u ? 'آخر ورقة طُبعت لـ«' + ROLES[r.value] + '»: نسخة رقم ' + ar(+u.s) + (u.t === 'improve' ? ' (٣ أسئلة مقالية)' : '') + (u.k === 'sp' ? ' — وفق جدول المواصفات' : '') + ' <button class="btn btn-gray" onclick="OfficialPeriod.reopen()">افتحها</button>' : ''; }
     r.onchange = function () { if (p.value[0] === 'n') p.value = r.value === 'imp' ? 'nimprove' : 'nexam'; showUsed(); };
     if (mode !== 'review') p.value = 'c' + mode; else if (c.role === 'imp') p.value = 'nimprove';
     showUsed(); m.style.display = 'flex';
@@ -61,7 +61,7 @@
   function take() { c.role = $('op-role').value; F.forEach(function (f) { c[f[0]] = $('op-' + f[0]).value.trim(); }); save(); on = true; }
   function show(seed, kind, print) { mode = kind; setSeed(seed); setMode(kind); close(); if (print) askPrint(); }
   function apply(print) { var v = $('op-paper').value; take(); show(v[0] === 'n' ? rseed() : exam.seed, v.slice(1), print); }
-  function reopen() { var u = used[$('op-role').value]; take(); show(+u.s, u.t === 'improve' ? 'improve' : 'exam'); }
+  function reopen() { var u = used[$('op-role').value]; take(); exam.kind = u.k === 'sp' ? 'sp' : ''; var ks = $('kind-sel'); if (ks) ks.value = exam.kind; show(+u.s, u.t === 'improve' ? 'improve' : 'exam'); }
   function end() { on = false; close(); renderExam(); renderImprove(); }
 
   /* ---- جدول المواصفات للورقة المفتوحة (يُطبع وحده في صفحة) ---- */
@@ -70,7 +70,7 @@
     var imp0 = mode === 'improve', its = (imp0 ? imp : exam).items, sec = { mcq: 'الاختيار من متعدد', text: 'المقالي', sys: 'المقالي', tbl: 'المقالي' }, n = { mcq: 0, x: 0 };
     var items = its.map(function (it) { var q = it.q, k = q.type === 'mcq' ? 'mcq' : 'x', no = ++n[k]; return { q: (k === 'mcq' ? 'الاختيار' : 'المقالي') + ' / ' + ar(no), les: LESSONS[q.lesson].n, ch: LESSONS[q.lesson].ch, lv: ExamSpec.level(it.gid, q.t), w: it.max || q.max || 1 }; });
     var M = items.reduce(function (a, x) { return a + x.w; }, 0);
-    var kind = active() ? ROLES[c.role] : 'اختبار ' + P.n + (imp0 ? ' — التحسين' : '') + ' (نموذج تدريبي)';
+    var kind = (active() ? ROLES[c.role] : 'اختبار ' + P.n + (imp0 ? ' — التحسين' : '') + ' (نموذج تدريبي)') + (exam.kind === 'sp' ? ' — وفق جدول المواصفات' : '');
     return '<div class="page spec-page"><div class="page-content"><div class="pc-in">' + ExamSpec.page({ title: 'جدول مواصفات الاختبار', chs: P.k === 'p1' ? [1, 2] : [3, 4, 5], items: items, M: M, teacher: c.teacher,
       info: [['المادة', c.subject], ['الصف', c.grade], ['الفصل الدراسي', 'الأول'], ['العام الدراسي', c.year], ['الاختبار', kind], ['عدد الأسئلة', ar(items.length)], ['الدرجة', ar(M)]],
       note: '«المطلوب» محسوب بطريقة جدول مواصفات الإدارة العامة للتعليم بالمنطقة الشرقية ١٤٤٨هـ: نصيب كل فصل من عدد حصصه، ثم يوزَّع على المستويات بنسبة أهدافه، ويُقرَّب إلى أعداد صحيحة.' }) +
@@ -106,5 +106,5 @@
     if (sw) sw.insertAdjacentHTML('beforeend', '<button class="btn btn-green" id="op-btn" onclick="OfficialPeriod.open()">🏛 اختبار رسمي</button>' + (window.ExamSpec ? '<button class="btn btn-teal" id="sp-btn" onclick="OfficialPeriod.spec()">📊 جدول المواصفات</button>' : ''));
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-  window.addEventListener('beforeprint', function () { if (active() && mode !== 'review' && !document.documentElement.classList.contains('sp-only')) { used[c.role] = { s: exam.seed, t: mode }; save(); } });
+  window.addEventListener('beforeprint', function () { if (active() && mode !== 'review' && !document.documentElement.classList.contains('sp-only')) { used[c.role] = { s: exam.seed, t: mode, k: exam.kind || '' }; save(); } });
 })();

@@ -31,8 +31,9 @@
 
   /* ---- أجزاء الورقة: تعيد الأصل كما هو إن لم تكن الكليشة الرسمية مفعّلة ---- */
   function header(kind) {
-    if (!active()) return kind === 'improve' ? HEADER.replace(/اختبار الفترة (الأولى|الثانية)/, 'اختبار التحسين') : HEADER;
-    return '<div class="official-header"><div class="header-col header-right"><p>المملكة العربية السعودية</p><p>وزارة التعليم</p><p>' + esc(c.dept) + '</p><p>' + esc(c.school) + '</p></div><div class="header-col header-center"><img src="https://ablan-math.github.io/img/education.png" alt="شعار وزارة التعليم" class="logo" onerror="this.style.display=\'none\'"></div><div class="header-col header-left"><p>المادة: ' + esc(c.subject) + '</p><p>الصف: ' + esc(c.grade) + '</p><p>الزمن: ' + esc(c.time) + '</p>' + (c.date ? '<p>التاريخ: ' + esc(c.date) + '</p>' : '') + '</div></div>' +
+    var ed = TEACH ? '<button class="hdr-edit" onclick="OfficialPeriod.open()">✏️ ' + (on ? 'تعديل الكليشة الرسمية' : 'تحويل إلى كليشة رسمية') + '</button>' : '';
+    if (!active()) return ed + (kind === 'improve' ? HEADER.replace(/اختبار الفترة (الأولى|الثانية)/, 'اختبار التحسين') : HEADER);
+    return ed + '<div class="official-header"><div class="header-col header-right"><p>المملكة العربية السعودية</p><p>وزارة التعليم</p><p>' + esc(c.dept) + '</p><p>' + esc(c.school) + '</p></div><div class="header-col header-center"><img src="https://ablan-math.github.io/img/education.png" alt="شعار وزارة التعليم" class="logo" onerror="this.style.display=\'none\'"></div><div class="header-col header-left"><p>المادة: ' + esc(c.subject) + '</p><p>الصف: ' + esc(c.grade) + '</p><p>الزمن: ' + esc(c.time) + '</p>' + (c.date ? '<p>التاريخ: ' + esc(c.date) + '</p>' : '') + '</div></div>' +
       '<div class="op-title">' + ROLES[c.role] + ' — الفصل الدراسي الأول — العام الدراسي ' + esc(c.year) + '</div>' +
       '<div class="student-info-bar"><span><strong>اسم الطالب:</strong> .................................................</span><span><strong>الفصل:</strong> .................</span></div>' +
       '<table class="op-tb"><tr><th>الدرجة رقمًا</th><td class="op-n">' + (c.total ? '<i></i><i>' + esc(c.total) + '</i>' : '') + '</td><th>كتابة</th><td></td><th>المصحح</th><td>' + esc(c.corr) + '</td><th>المراجع</th><td>' + esc(c.rev) + '</td></tr></table>';
@@ -63,17 +64,47 @@
   function reopen() { var u = used[$('op-role').value]; take(); show(+u.s, u.t === 'improve' ? 'improve' : 'exam'); }
   function end() { on = false; close(); renderExam(); renderImprove(); }
 
-  window.OfficialPeriod = { header: header, foot: foot, closing: closing, open: open, close: close, apply: apply, reopen: reopen, end: end };
+  /* ---- جدول المواصفات للورقة المفتوحة (يُطبع وحده في صفحة) ---- */
+  function specHTML() {
+    load();
+    var imp0 = mode === 'improve', its = (imp0 ? imp : exam).items, sec = { mcq: 'الاختيار من متعدد', text: 'المقالي', sys: 'المقالي', tbl: 'المقالي' }, n = { mcq: 0, x: 0 };
+    var items = its.map(function (it) { var q = it.q, k = q.type === 'mcq' ? 'mcq' : 'x', no = ++n[k]; return { q: (k === 'mcq' ? 'الاختيار' : 'المقالي') + ' / ' + ar(no), les: LESSONS[q.lesson].n, ch: LESSONS[q.lesson].ch, lv: ExamSpec.level(it.gid, q.t), w: it.max || q.max || 1 }; });
+    var M = items.reduce(function (a, x) { return a + x.w; }, 0);
+    var kind = active() ? ROLES[c.role] : 'اختبار ' + P.n + (imp0 ? ' — التحسين' : '') + ' (نموذج تدريبي)';
+    return '<div class="page spec-page"><div class="page-content"><div class="pc-in">' + ExamSpec.page({ title: 'جدول مواصفات الاختبار', chs: P.k === 'p1' ? [1, 2] : [3, 4, 5], items: items, M: M, teacher: c.teacher,
+      info: [['المادة', c.subject], ['الصف', c.grade], ['الفصل الدراسي', 'الأول'], ['العام الدراسي', c.year], ['الاختبار', kind], ['عدد الأسئلة', ar(items.length)], ['الدرجة', ar(M)]],
+      note: '«المطلوب» محسوب بطريقة جدول مواصفات الإدارة العامة للتعليم بالمنطقة الشرقية ١٤٤٨هـ: نصيب كل فصل من عدد حصصه، ثم يوزَّع على المستويات بنسبة أهدافه، ويُقرَّب إلى أعداد صحيحة.' }) +
+      '</div></div><div class="page-footer"><span>جدول المواصفات — ' + kind + '</span><span></span></div></div>';
+  }
+  function spec() {
+    if (!TEACH || !window.ExamSpec) return;
+    var m = $('sp-modal'); if (!m) { m = document.createElement('div'); m.id = 'sp-modal'; m.className = 'modal-overlay'; m.onclick = function (e) { if (e.target === m) m.style.display = 'none'; }; document.body.appendChild(m); }
+    if (mode === 'review') setMode('exam');
+    m.innerHTML = '<div class="modal-content spec-m"><div class="spec-sc">' + specHTML() + '</div><div class="modal-buttons"><button class="btn btn-green" onclick="OfficialPeriod.printSpec()">🖨 طباعة جدول المواصفات</button><button class="btn btn-gray" onclick="document.getElementById(\'sp-modal\').style.display=\'none\'">إغلاق</button></div></div>';
+    m.style.display = 'flex';
+  }
+  function printSpec() {
+    var m = $('sp-modal'); if (m) m.style.display = 'none';
+    var d = $('sp-print'); if (!d) { d = document.createElement('div'); d.id = 'sp-print'; document.body.appendChild(d); }
+    d.innerHTML = specHTML(); document.documentElement.classList.add('sp-only');
+    var done = function () { document.documentElement.classList.remove('sp-only'); d.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 50);
+  }
+
+  window.OfficialPeriod = { header: header, foot: foot, closing: closing, open: open, close: close, apply: apply, reopen: reopen, end: end, spec: spec, printSpec: printSpec };
   if (!TEACH) return;
   load();
   var st = document.createElement('style');
-  st.textContent = '.op-title{text-align:center;font-weight:700;font-size:15px;border:1.5px solid #333;background:#eef1f4;padding:3px;margin-bottom:5px}.op-tb{width:100%;border-collapse:collapse;font-size:12.5px;text-align:center;margin-bottom:10px;table-layout:fixed}.op-tb th,.op-tb td{border:1.2px solid #333;padding:3px 4px;height:22px}.op-tb th{background:#eef1f4;width:11%}.op-n i{font-style:normal;display:block;min-height:16px}.op-n i+i{border-top:1px solid #333;font-weight:700}' +
+  st.textContent = '.hdr-edit{display:block;width:100%;margin:0 0 12px;padding:9px;border:2px dashed #28a745;border-radius:8px;background:#f0fbf3;color:#14672a;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.hdr-edit:hover{background:#dff5e5}@media print{.hdr-edit{display:none!important}}html.fitmode .hdr-edit{display:none!important}' +
+    '.op-title{text-align:center;font-weight:700;font-size:15px;border:1.5px solid #333;background:#eef1f4;padding:3px;margin-bottom:5px}.op-tb{width:100%;border-collapse:collapse;font-size:12.5px;text-align:center;margin-bottom:10px;table-layout:fixed}.op-tb th,.op-tb td{border:1.2px solid #333;padding:3px 4px;height:22px}.op-tb th{background:#eef1f4;width:11%}.op-n i{font-style:normal;display:block;min-height:16px}.op-n i+i{border-top:1px solid #333;font-weight:700}' +
+    '.modal-content.spec-m{width:min(860px,96vw);max-width:none;max-height:94vh;overflow:auto;padding:12px}.spec-sc .page{margin:0 auto;box-shadow:none;border:1px solid #ccc}#sp-print{display:none}' +
+    '@media print{html.sp-only body>*:not(#sp-print){display:none!important}html.sp-only #sp-print{display:block!important}html.sp-only #sp-print .page{margin:0!important;box-shadow:none!important}}' +
     '.modal-content.op{width:min(760px,94vw);max-width:none;max-height:92vh;overflow:auto;text-align:right}.op-g{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.op-g label{display:flex;flex-direction:column;gap:3px;font-size:13.5px;font-weight:700;min-width:0}.op-g input,.op-g select{font:inherit;font-weight:400;font-size:15px;padding:7px 9px;border:1px solid #999;border-radius:6px;width:100%;box-sizing:border-box;background:#fff}.op-used{margin:10px 0 0;font-size:14px}@media(max-width:600px){.op-g{grid-template-columns:1fr}}';
   document.head.appendChild(st);
   document.addEventListener('DOMContentLoaded', function () {
     var sw = document.querySelector('.unit-switch');
-    if (sw) sw.insertAdjacentHTML('beforeend', '<button class="btn btn-green" id="op-btn" onclick="OfficialPeriod.open()">🏛 اختبار رسمي</button>');
+    if (sw) sw.insertAdjacentHTML('beforeend', '<button class="btn btn-green" id="op-btn" onclick="OfficialPeriod.open()">🏛 اختبار رسمي</button>' + (window.ExamSpec ? '<button class="btn btn-teal" id="sp-btn" onclick="OfficialPeriod.spec()">📊 جدول المواصفات</button>' : ''));
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-  window.addEventListener('beforeprint', function () { if (active() && mode !== 'review') { used[c.role] = { s: exam.seed, t: mode }; save(); } });
+  window.addEventListener('beforeprint', function () { if (active() && mode !== 'review' && !document.documentElement.classList.contains('sp-only')) { used[c.role] = { s: exam.seed, t: mode }; save(); } });
 })();

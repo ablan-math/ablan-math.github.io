@@ -1755,7 +1755,7 @@ const GRAPH_BLANK=(()=>{const n=20,c=14,o=20,E=o+n*c;let g='';
   g+=`<line x1="${o-8}" y1="${m}" x2="${E+8}" y2="${m}" stroke="#000" stroke-width="2.4"/><line x1="${m}" y1="${o-8}" x2="${m}" y2="${E+8}" stroke="#000" stroke-width="2.4"/><text x="${E+6}" y="${m-6}" font-family="Cairo" font-size="16" font-weight="bold" text-anchor="end">س</text><text x="${m+7}" y="${o-2}" font-family="Cairo" font-size="16" font-weight="bold">ص</text>`;
   return `<svg style="direction:ltr" width="300" height="300" viewBox="0 8 ${E+20} ${E+10}" xmlns="http://www.w3.org/2000/svg"><rect x="${o}" y="${o}" width="${n*c}" height="${n*c}" fill="#fff"/>${g}</svg>`})();
 
-const wTag=(it,rv)=>!rv&&it.w?`<span class="w-tag">${it.w===2?'درجتان':num(it.w)+(it.w>2?' درجات':' درجة')}</span>`:'';
+const wTag=(it,rv)=>{const w=it.w*MF();return !rv&&w?`<span class="w-tag">${w===2?'درجتان':num(w)+(w>2&&w<11&&Number.isInteger(w)?' درجات':' درجة')}</span>`:''};
 function textHTML(it,n,rv){
   const ph=it.q.ph||(it.q.nl?'اكتب خطوات الحل ثم مجموعة الحل (مثال: ٢- < س ≤ ٤)':'اكتب خطوات الحل ثم الإجابة النهائية (مثال: س = ٥ ، ص = ٢-)');
   return `<div class="essay-question-block" id="qb-${it.uid}" data-uid="${it.uid}">${tagHTML(it,rv)}
@@ -1800,7 +1800,7 @@ function readInputs(it){
   if(it.q.type==='sys'){const g=id=>document.getElementById(id).value;return{m1:g('tm1-'+it.uid),b1:g('tb1-'+it.uid),m2:g('tm2-'+it.uid),b2:g('tb2-'+it.uid),x:g('tsx-'+it.uid),y:g('tsy-'+it.uid)}}
   return document.getElementById('ta-'+it.uid).value}
 function gradeEssay(it){
-  const r=it.q.grade(readInputs(it)),fb=document.getElementById('fb-'+it.uid),sc=Math.max(0,Math.min(r.score,r.max)),w=it.w||r.max;
+  const r=it.q.grade(readInputs(it)),fb=document.getElementById('fb-'+it.uid),sc=Math.max(0,Math.min(r.score,r.max)),w=(it.w||r.max)*MF();
   it.graded=true;it.ratio=sc/r.max;
   fb.className='feedback '+(sc>=r.max?'correct':sc>0?'partial':'incorrect');fb.style.display='block';
   fb.innerHTML=`<strong>الدرجة: ${num(Math.round(it.ratio*w*4)/4)} / ${num(w)}</strong>`+r.lines.map(l=>`<div class="ln">${l.ok?'✅':'❌'} ${fixBidi(l.t)}</div>`).join('')+(r.note?`<div class="ln">ℹ ${r.note}</div>`:'');
@@ -1823,18 +1823,22 @@ function buildExam(){
 }
 const ORDQ=['الأول','الثاني','الثالث','الرابع'];
 /* جدول الدرجات: الدرجة الكاملة بجانب اسم السؤال، والخانة تحتها فارغة لكتابة درجة الطالب */
-const grTable=(secs,names)=>`<table class="gr-tb"><tr><th>السؤال</th>${secs.map((s,i)=>`<th>${ORDQ[i]} / ${num(s)}</th>`).join('')}<th>المجموع / ${ar(40)}</th><th>الدرجة كتابة</th><th>المصحح</th><th>المراجع</th>${names.length>2?'<th>المدقق</th>':''}</tr><tr><th>الدرجة</th>${secs.map(()=>'<td></td>').join('')}<td></td><td></td>${names.map(n=>`<td>${n}</td>`).join('')}</tr></table>`;
+const grTable=(secs,names)=>`<table class="gr-tb"><tr><th>السؤال</th>${secs.map((s,i)=>`<th>${ORDQ[i]} / ${num(s)}</th>`).join('')}<th>المجموع / ${ar(FM())}</th><th>الدرجة كتابة</th><th>المصحح</th><th>المراجع</th>${names.length>2?'<th>المدقق</th>':''}</tr><tr><th>الدرجة</th>${secs.map(()=>'<td></td>').join('')}<td></td><td></td>${names.map(n=>`<td>${n}</td>`).join('')}</tr></table>`;
 /* ================= الكليشة الرسمية (للمعلم فقط) =================
    يختار المعلم الورقة والدور ويعدّل بيانات الترويسة، وتُحفظ على جهازه. لا تظهر للطالب ولا للزائر. */
 const OFF_KEY='ablan_official_v1',TEACH=AG.role==='teacher';
 const OFF_DEF={role:'الدور الأول',dept:'إدارة التعليم بالمنطقة الشرقية',school:'متوسطة الأمين',subject:'رياضيات',grade:'الثالث المتوسط',time:'ساعتان ونصف',year:'١٤٤٨ هـ',date:'',corr:'',rev:'',aud:'',teacher:'عبد العزيز خالد العبلان',closing:'انتهت الأسئلة، بالتوفيق والسداد لطلابي الأعزاء.'};
-const OFF_ROLES=['الدور الأول','الدور الثاني','الاختبار البديل'];
+/* دليل الاختبارات (وزارة التعليم): نهاية الفصل وبديله من ٤٠، والدور الثاني وبديله من ٦٠ */
+const OFF_ROLES=['الدور الأول','بديل الدور الأول','الدور الثاني','بديل الدور الثاني'];
 const OFF_F=[['dept','إدارة التعليم'],['school','المدرسة'],['subject','المادة'],['grade','الصف'],['time','الزمن'],['year','العام الدراسي'],['date','اليوم والتاريخ (اختياري)'],['teacher','معلم المادة'],['corr','اسم المصحح (اختياري)'],['rev','اسم المراجع (اختياري)'],['aud','اسم المدقق (اختياري)'],['closing','عبارة الختام']];
 let off={on:false,cfg:{...OFF_DEF},used:{}};
-if(TEACH)try{const s=JSON.parse(localStorage.getItem(OFF_KEY)||'{}');off.cfg={...OFF_DEF,...s.cfg};off.used=s.used||{}}catch(e){}
+if(TEACH)try{const s=JSON.parse(localStorage.getItem(OFF_KEY)||'{}');off.cfg={...OFF_DEF,...s.cfg};off.used=s.used||{};const B='الاختبار البديل',B1='بديل الدور الأول';if(off.cfg.role===B)off.cfg.role=B1;if(off.used[B]){off.used[B1]=off.used[B];delete off.used[B]}if(!OFF_ROLES.includes(off.cfg.role))off.cfg.role=OFF_DEF.role}catch(e){}
 const offSave=()=>{try{localStorage.setItem(OFF_KEY,JSON.stringify({cfg:off.cfg,used:off.used}))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';').replace(/&#\d+;|\d/g,m=>m.length>1?m:'٠١٢٣٤٥٦٧٨٩'[m]);
 const offOn=()=>TEACH&&off.on;
+/* معامل الدرجات: ١٫٥ للدور الثاني وبديله (من ٦٠)، و١ لغيرهما (من ٤٠) */
+const MF=()=>offOn()&&/الدور الثاني/.test(off.cfg.role)?1.5:1,FM=()=>40*MF();
+const perQ=a=>MF()>1&&a.length&&a.every(i=>i.w===1)?' (١٫٥ لكل فقرة)':'';
 const paperName=()=>exam.model?MODELS[exam.model-1].t:`نسخة رقم ${ar(exam.seed)}`;
 const offTitle=()=>`اختبار نهاية الفصل الدراسي الأول (${esc(off.cfg.role)}) للعام الدراسي ${esc(off.cfg.year)}`;
 function offHeader(secs){const c=off.cfg,sg=n=>`<td>${esc(n)}</td>`;
@@ -1850,11 +1854,12 @@ function openOff(){
    <div class="off-g"><label>الورقة<select id="of-paper">${cur}<optgroup label="نسخة جديدة لم يرها الطلاب">${Object.entries(LAYOUTS).map(([k,l])=>`<option value="g${k}">نسخة جديدة: ${l.n}</option>`).join('')}</optgroup><optgroup label="النماذج المتاحة للطلاب مع حلولها">${MODELS.map((x,i)=>`<option value="m${i+1}">${x.t}</option>`).join('')}</optgroup></select></label>
    <label>نوع الاختبار<select id="of-role">${OFF_ROLES.map(r=>`<option${r===c.role?' selected':''}>${r}</option>`).join('')}</select></label>
    ${OFF_F.map(([k,t])=>`<label${k==='closing'?' class="w2"':''}>${t}<input type="text" id="of-${k}" value="${esc(c[k])}"></label>`).join('')}</div>
-   <p class="off-note" id="of-warn"></p><p class="off-used" id="of-used"></p>
+   <p class="off-note" id="of-warn"></p><p class="off-used" id="of-r60"></p><p class="off-used" id="of-used"></p>
    <div class="modal-buttons"><button class="btn btn-green" onclick="applyOff(true)">اعتماد وطباعة</button><button class="btn" onclick="applyOff()">اعتماد وعرض الورقة</button>${off.on?'<button class="btn btn-amber" onclick="endOff()">العودة للكليشة التدريبية</button>':''}<button class="btn btn-gray" onclick="closeOff()">إلغاء</button></div></div>`;
   const p=document.getElementById('of-paper'),r=document.getElementById('of-role');
   if(cur===''||exam.model)p.value='g'+(exam.model?exam.layout:1);
   const upd=()=>{const open=p.value[0]==='m'||(p.value==='cur'&&exam.model);document.getElementById('of-warn').textContent=open?'⚠ هذا النموذج منشور للطلاب مع حله. للاختبار الفعلي اختر نسخة جديدة.':'';
+    document.getElementById('of-r60').textContent=/الدور الثاني/.test(r.value)?'ℹ «'+r.value+'» من ٦٠ درجة (دليل الاختبارات): الأسئلة نفسها، وتُضرب درجة كل سؤال في ١٫٥.':'ℹ «'+r.value+'» من ٤٠ درجة.';
     const u=off.used[r.value];document.getElementById('of-used').innerHTML=u?`آخر ورقة طُبعت لـ«${r.value}»: ${u.m?MODELS[u.m-1].t:'نسخة رقم '+ar(u.s)} <button class="btn btn-gray" onclick="reopenOff()">افتحها</button>`:''};
   p.onchange=r.onchange=upd;upd();m.style.display='flex'}
 function closeOff(){const m=document.getElementById('off-modal');if(m)m.style.display='none'}
@@ -1882,18 +1887,18 @@ function splitPages(items,pages,first){ /* توزيع متوازن: الصفحة
   return res}
 const ESS_P3=()=>exam.sec.fill.length?1:2;
 function renderExam(){
-  const s=exam.sec,L=LAYOUTS[exam.layout],sum=a=>a.reduce((x,i)=>x+i.w,0);
+  const s=exam.sec,L=LAYOUTS[exam.layout],sum=a=>a.reduce((x,i)=>x+i.w,0)*MF();
   seedRng(exam.seed*5+exam.salt*11+3);let tg=[];while(tg.length<s.mcq.length)tg.push(...shuf([0,1,2,3]));
   const M=i=>itemHTML(s.mcq[i],i+1,exam.salt,false,tg[i]),rg=(a,b)=>{let h='';for(let i=a;i<b;i++)h+=M(i);return h};
   const secs=[sum(s.mcq),sum(s.tf)];if(s.fill.length)secs.push(sum(s.fill));if(s.match.length)secs.push(sum(s.match));if(s.ess.length)secs.push(sum(s.ess));
   const name=offOn()?`${esc(off.cfg.subject)} — ${esc(off.cfg.grade)} — ${esc(off.cfg.role)}`:exam.model?MODELS[exam.model-1].t:`رقم النسخة: ${ar(exam.seed)}`;
   const page=(n,h,o='')=>`<div class="page"><div class="page-content"><div class="pc-in"${o}>${h}</div></div><div class="page-footer"><span>${name}</span><span>صفحة ${ar(n)} من ٤</span></div></div>`;
-  const v=document.getElementById('exam-view'),q1=secBar(0,'اختر الإجابة الصحيحة في كل مما يأتي',secs[0]);
+  const v=document.getElementById('exam-view'),q1=secBar(0,'اختر الإجابة الصحيحة في كل مما يأتي'+perQ(s.mcq),secs[0]);
   if(AG.guest){v.innerHTML=page(1,headerHTML(secs)+q1+`<div class="questions-grid">${rg(0,3)}</div>`+AG.lockCard('تظهر هنا أول ٣ أسئلة فقط. سجّل دخولك لعرض الاختبار كاملًا والتصحيح والحلول والطباعة.')).replace(' من ٤','');return}
   const np=L.m>22?3:2,sp=splitPages(s.mcq,np,3.5),pg=sp.map(([a,b],i)=>(i?'':headerHTML(secs)+q1)+`<div class="questions-grid">${rg(a,b)}</div>`);
-  let p3=secBar(1,'ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخاطئة',secs[1])+`<div class="questions-grid">${s.tf.map((it,i)=>itemHTML(it,i+1)).join('')}</div>`;
+  let p3=secBar(1,perQ(s.tf)?'ضع (✓) أمام العبارة الصحيحة و(✗) أمام الخاطئة'+perQ(s.tf):'ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخاطئة',secs[1])+`<div class="questions-grid">${s.tf.map((it,i)=>itemHTML(it,i+1)).join('')}</div>`;
   let qi=2,p4='';
-  if(s.fill.length)p3+=secBar(qi,'أكمل الفراغ بما يناسبه',secs[qi++])+`<div class="questions-grid">${s.fill.map((it,i)=>itemHTML(it,i+1)).join('')}</div>`;
+  if(s.fill.length)p3+=secBar(qi,'أكمل الفراغ بما يناسبه'+perQ(s.fill),secs[qi++])+`<div class="questions-grid">${s.fill.map((it,i)=>itemHTML(it,i+1)).join('')}</div>`;
   if(s.match.length)p3+=secBar(qi,s.match[0].q.t,secs[qi++])+`<div class="questions-grid">${itemHTML(s.match[0],1)}</div>`;
   const close=offOn()?`<div class="closing-statement"><p>${esc(off.cfg.closing)}</p>${off.cfg.teacher?`<p>معلم المادة: ${esc(off.cfg.teacher)}</p>`:''}</div>`:'<div class="closing-statement"><p>انتهت الأسئلة، بالتوفيق والسداد لطلابي الأعزاء.</p><p>أستاذكم: عبد العزيز خالد العبلان</p></div>';
   if(s.ess.length){const on3=ESS_P3(),E=(a,b)=>`<div class="essay-questions-container">${s.ess.slice(a,b).map((it,i)=>itemHTML(it,a+i+1)).join('')}</div>`,bar=secBar(qi,'أجب عن المسائل الآتية موضحًا خطوات الحل',secs[qi]);
@@ -1915,8 +1920,8 @@ function newVersion(){openGen(rseed(),exam.model?1+Math.floor(Math.random()*2):e
 function openVersion(){const v=parseInt(document.getElementById('seed-input').value);if(v>0&&v<=99999)openGen(v,exam.layout);else alert('أدخل رقم نسخة بين ١ و ٩٩٩٩٩')}
 function gradeAll(){
   if(AG.guest){AG.prompt('تصحيح الاختبار للطلاب المسجّلين فقط');return}
-  const pts=it=>Math.round(it.ratio*it.w*4)/4,row=[];let tot=0,max=0;exam.items.forEach(gradeItem);
-  for(const[k,n]of[['mcq','الاختيار'],['tf','صح وخطأ'],['fill','الفراغات'],['match','المزاوجة'],['ess','المسائل']]){const a=exam.sec[k];if(!a.length)continue;const g=a.reduce((x,i)=>x+pts(i),0),m=a.reduce((x,i)=>x+i.w,0);tot+=g;max+=m;row.push(`${n}: ${num(g)} من ${num(m)}`)}
+  const pts=it=>Math.round(it.ratio*it.w*MF()*4)/4,row=[];let tot=0,max=0;exam.items.forEach(gradeItem);
+  for(const[k,n]of[['mcq','الاختيار'],['tf','صح وخطأ'],['fill','الفراغات'],['match','المزاوجة'],['ess','المسائل']]){const a=exam.sec[k];if(!a.length)continue;const g=a.reduce((x,i)=>x+pts(i),0),m=a.reduce((x,i)=>x+i.w,0)*MF();tot+=g;max+=m;row.push(`${n}: ${num(g)} من ${num(m)}`)}
   exam.graded=true;syncTools();
   const weak={};exam.items.forEach(i=>{if(i.ratio<1&&i.q.lesson>=0)weak[chOf(i.q.lesson)]=(weak[chOf(i.q.lesson)]||0)+1});const w=Object.entries(weak).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById('result-score').textContent=`${num(tot)} / ${num(max)}`;
@@ -1929,11 +1934,11 @@ function toggleKey(){if(AG.guest){AG.prompt('مفتاح الحل للطلاب ا
 /* ================= جدول المواصفات (للمعلم) ================= */
 function specHTML(){
   const s=exam.sec,secs=[['mcq',0],['tf',1]];let qi=2;if(s.fill.length)secs.push(['fill',qi++]);secs.push(['ess',qi]);
-  const items=[];secs.forEach(([k,i])=>s[k].forEach((it,n)=>items.push({q:`${ORDQ[i]} / ${ar(n+1)}`,les:LESSONS[it.q.lesson].n,ch:it.ch,lv:it.lv,w:it.w})));
+  const items=[];secs.forEach(([k,i])=>s[k].forEach((it,n)=>items.push({q:`${ORDQ[i]} / ${ar(n+1)}`,les:LESSONS[it.q.lesson].n,ch:it.ch,lv:it.lv,w:it.w*MF()})));
   const c=off.cfg,kind=offOn()?offTitle():'نموذج تدريبي — '+paperName();
-  return ExamSpec.page({title:'جدول مواصفات الاختبار',chs:[1,2,3,4,5],items,M:40,teacher:c.teacher,
-    info:[['المادة',c.subject],['الصف',c.grade],['الفصل الدراسي','الأول'],['العام الدراسي',c.year],['الاختبار',kind.replace(/<[^>]+>/g,'')],['عدد الأسئلة',ar(items.length)],['الدرجة','٤٠']],
-    note:'أُعدّ الاختبار وفق جدول مواصفات الرياضيات للصف الثالث المتوسط، الفصل الدراسي الأول ١٤٤٨هـ، الصادر من الإدارة العامة للتعليم بالمنطقة الشرقية (٣٦ سؤالًا، ٤٠ درجة). «المطلوب» محسوب بطريقة الجدول نفسها: نصيب الفصل من عدد حصصه، ثم يوزَّع على المستويات بنسبة أهدافه، ويُقرَّب إلى أعداد صحيحة.'})}
+  return ExamSpec.page({title:'جدول مواصفات الاختبار',chs:[1,2,3,4,5],items,M:FM(),teacher:c.teacher,
+    info:[['المادة',c.subject],['الصف',c.grade],['الفصل الدراسي','الأول'],['العام الدراسي',c.year],['الاختبار',kind.replace(/<[^>]+>/g,'')],['عدد الأسئلة',ar(items.length)],['الدرجة',ar(FM())]],
+    note:'أُعدّ الاختبار وفق جدول مواصفات الرياضيات للصف الثالث المتوسط، الفصل الدراسي الأول ١٤٤٨هـ، الصادر من الإدارة العامة للتعليم بالمنطقة الشرقية (٣٦ سؤالًا، ٤٠ درجة). «المطلوب» محسوب بطريقة الجدول نفسها: نصيب الفصل من عدد حصصه، ثم يوزَّع على المستويات بنسبة أهدافه، ويُقرَّب إلى أعداد صحيحة.'+(MF()>1?' هذا اختبار '+off.cfg.role+'، ودرجته ٦٠ وفق دليل الاختبارات الصادر من وزارة التعليم: الأسئلة نفسها، وضُربت درجة كل سؤال في ١٫٥.':'')})}
 const specPageHTML=()=>`<div class="page spec-page"><div class="page-content"><div class="pc-in">${specHTML()}</div></div><div class="page-footer"><span>جدول المواصفات — ${offOn()?esc(off.cfg.role):paperName()}</span><span></span></div></div>`;
 function showSpec(){if(!TEACH)return;let m=document.getElementById('spec-modal');if(!m){m=document.createElement('div');m.id='spec-modal';m.className='modal-overlay';m.onclick=e=>{if(e.target===m)m.style.display='none'};document.body.appendChild(m)}
   m.innerHTML=`<div class="modal-content spec-m"><div class="spec-sc">${specPageHTML()}</div><div class="modal-buttons"><button class="btn btn-green" onclick="document.getElementById('spec-modal').style.display='none';doPrint('spec')">🖨 طباعة جدول المواصفات</button><button class="btn btn-gray" onclick="document.getElementById('spec-modal').style.display='none'">إغلاق</button></div></div>`;m.style.display='flex'}
@@ -1956,7 +1961,7 @@ const CHN={1:'المعادلات الخطية',2:'العلاقات والدوا�
 function renderModels(){
   document.getElementById('models-view').innerHTML=`
   <div class="panel intro"><h1>الاختبار النهائي — رياضيات ثالث متوسط، الفصل الدراسي الأول</h1><p>نماذج من ٤٠ درجة تغطي الفصول الخمسة، بالشكل المعتاد في اختبارات نهاية الفصل. افتح نموذجًا، أجب عنه، ثم اضغط «تصحيح الاختبار» لترى درجتك وطريقة حل كل سؤال.</p></div>
-  ${TEACH?`<div class="panel t-panel"><div><h2>للمعلم: إعداد اختبار رسمي</h2><p>اختر الورقة ونوع الاختبار (الدور الأول أو الثاني أو البديل)، وعدّل بيانات الكليشة، ثم اطبع.</p></div><button class="btn btn-green" onclick="openOff()">إعداد اختبار رسمي</button></div>`:''}
+  ${TEACH?`<div class="panel t-panel"><div><h2>للمعلم: إعداد اختبار رسمي</h2><p>اختر الورقة ونوع الاختبار (الدور الأول أو بديله من ٤٠ درجة، والدور الثاني أو بديله من ٦٠ درجة)، وعدّل بيانات الكليشة، ثم اطبع.</p></div><button class="btn btn-green" onclick="openOff()">إعداد اختبار رسمي</button></div>`:''}
   <div class="m-grid">${MODELS.map((m,i)=>`<button class="m-card" onclick="openModel(${i+1})"><span class="m-n">${ar(i+1)}</span><span class="m-b"><b>${m.t}</b><small>${m.d}</small></span></button>`).join('')}
    <button class="m-card gen" onclick="newVersion();setMode('exam')"><span class="m-n">🎲</span><span class="m-b"><b>نموذج تدريبي جديد</b><small>أرقام مختلفة في كل مرة، بعدد لا ينتهي من النسخ</small></span></button></div>
   ${pastHTML()}

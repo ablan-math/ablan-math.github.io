@@ -47,8 +47,11 @@ h2{font-size:19px;font-weight:900;margin:26px 0 10px}
 .grid{display:grid;grid-template-columns:1fr;gap:14px}
 @media (min-width:640px){.grid{grid-template-columns:1fr 1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column}
-.card.feat{border:2px solid var(--warm)}
 .cover{position:relative;height:118px;display:grid;place-items:center;font-size:58px;color:#fff}
+.score{position:absolute;top:10px;right:10px;background:#fff;color:#1e1b4b;border-radius:14px;padding:5px 12px 6px;text-align:center;line-height:1.25;box-shadow:0 3px 10px rgba(0,0,0,.28)}
+.score b{display:block;font-size:27px;font-weight:900;line-height:1.15}
+.score b small{font-size:13px;font-weight:800;margin-inline-start:4px;color:#57534e}
+.score span{display:block;font-size:12px;font-weight:900;white-space:nowrap}
 .flag{position:absolute;top:10px;right:10px;background:var(--warm);color:#3b2300;font-size:12px;font-weight:900;padding:2px 10px;border-radius:999px}
 .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
 .body h3{margin:0;font-size:18px;font-weight:900}
@@ -245,10 +248,16 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   function mizanRows(sc) {
     return window.MIZAN.items.map(function (it, i) { return '<div class="mzrow"><span>' + it.icon + ' ' + esc(it.name) + '</span><span>' + AR(sc.parts[i]) + ' من ' + AR(it.max) + '</span></div>'; }).join('');
   }
+  // التقييم بارزاً أعلى بطاقة اللعبة
+  function scoreHtml(p) {
+    if (!window.MIZAN || !p.rating) return '';
+    var t = MIZAN.score(p.rating).total;
+    return '<div class="score"><b>' + AR(t) + '<small>من ٢٠</small></b><span>' + MIZAN.level(t) + '</span></div>';
+  }
   function ratingHtml(p) {
     if (!window.MIZAN || !p.rating) return '';
     var sc = MIZAN.score(p.rating);
-    return '<details class="mz"><summary>⚖️ ميزان الإبداع: ' + AR(sc.total) + ' من ٢٠ — ' + MIZAN.level(sc.total) + '</summary>' + mizanRows(sc) + '</details>';
+    return '<details class="mz"><summary>⚖️ تفاصيل التقييم في ميزان الإبداع</summary>' + mizanRows(sc) + '</details>';
   }
   function renderMizan() {
     if (!window.MIZAN) return;
@@ -301,15 +310,15 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
       if (filter === 'done') return !!mine[p.id];
       if (filter === 'mine') return created.indexOf(p.id) >= 0;
       return true;
-    }).sort(function (a, b) { return (b.featured ? 1 : 0) - (a.featured ? 1 : 0); });
+    });
     $('grid').innerHTML = list.map(function (p) {
       var s = stats[p.id] || { players: 0, thanks: 0 }, m = mine[p.id];
       var own = created.indexOf(p.id) >= 0;
       var nums = board ? '<div class="nums"><span>🎮 ' + playersText(s.players) + '</span><span class="h">❤️ ' + AR(s.thanks) + '</span></div>' : '';
       var my = own ? '<div class="ownbox">✍️ هذه لعبتك! لعبها ' + AR(s.players) + ' من زملائك، ووصلك ' + AR(s.thanks) + ' شكر ❤️</div>'
         : (m ? '<div class="mine">✔ أفضل نتيجتك: ' + fmt(m.best) + ' من ٥</div>' : '');
-      return '<article class="card' + (own ? ' own' : (p.featured ? ' feat' : '')) + '">' +
-        '<div class="cover" style="background:linear-gradient(135deg,' + esc(p.color || '#7c3aed') + ',#1e1b4b)">' + (own ? '<span class="flag own">✍️ لعبتك</span>' : '') + (p.featured ? '<span class="flag">⭐ لعبة الأسبوع</span>' : '') + '<span aria-hidden="true">' + esc(p.icon || '🎮') + '</span></div>' +
+      return '<article class="card' + (own ? ' own' : '') + '">' +
+        '<div class="cover" style="background:linear-gradient(135deg,' + esc(p.color || '#7c3aed') + ',#1e1b4b)">' + (own ? '<span class="flag own">✍️ لعبتك</span>' : '') + scoreHtml(p) + '<span aria-hidden="true">' + esc(p.icon || '🎮') + '</span></div>' +
         '<div class="body"><h3>' + esc(p.title) + '</h3><div class="by">' + esc(creatorText(p)) + '</div><div class="topic">' + esc(p.topic || '') + '</div>' +
         '<p class="desc">' + esc(p.desc || '') + '</p>' + ratingHtml(p) + nums + my +
         '<button class="play" type="button" data-id="' + esc(p.id) + '">' + (own ? 'جرّب لعبتك' : (m ? 'العب مرة أخرى' : 'العب الآن')) + '</button></div></article>';

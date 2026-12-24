@@ -990,6 +990,8 @@
                 <option value="part">المشاركة</option>
                 <option value="hw">الواجبات</option>
                 <option value="beh">السلوك</option>
+                <option value="design">تصميم لعبة</option>
+                <option value="lead">قيادة مجموعة</option>
                 <option value="custom">مخصّصة (أختار الطلاب بنفسي)</option>
               </select>
             </label>
@@ -1052,7 +1054,7 @@
           </div>
           <label class="ct-lbl" for="ctBody">نص الشهادة (بعد اسم الطالب)</label>
           <textarea id="ctBody" rows="3" class="pc-note"></textarea>
-          <div class="ct-vars">اضغط لإدراج: <code>{الشهادة}</code> <code>{النسبة}</code> <code>{المشاركات}</code> <code>{المركز}</code> <code>{الصف}</code> <code>{الفصل}</code> <code>{الفترة}</code> <code>{العام}</code> <code>{الاسم}</code> — <a href="#" id="ctBodyReset">استعادة النص المقترح</a></div>
+          <div class="ct-vars">اضغط لإدراج: <code>{الشهادة}</code> <code>{النسبة}</code> <code>{المشاركات}</code> <code>{المركز}</code> <code>{الصف}</code> <code>{الفصل}</code> <code>{الفترة}</code> <code>{العام}</code> <code>{الاسم}</code> <code>{اللعبة}</code> <code>{المجموعة}</code> — <a href="#" id="ctBodyReset">استعادة النص المقترح</a></div>
 
           <div class="set-sec">شكل الشهادة</div>
           <div class="ct-styles" id="ctStyles">
@@ -1484,6 +1486,7 @@
 </div>
 
 <script src="js/cert-draw.js"></script>
+<script src="js/projects.js"></script>
 <script src="js/rank-draw.js?v=2"></script>
 <script src="js/improve-pledge.js"></script>
 <script src="js/task-bank.js"></script>
@@ -3438,6 +3441,10 @@
               body: 'تقديرًا لالتزامه وتميّزه في إنجاز واجبات مادة الرياضيات خلال {الفترة} من العام الدراسي {العام}، ' + CT_END },
     beh:    { d: 'beh', names: ['السلوك المثالي', 'الطالب القدوة', 'الانضباط المتميّز'],
               body: 'تقديرًا لسلوكه المثالي وانضباطه الرائع في حصص الرياضيات خلال {الفترة} من العام الدراسي {العام}، متمنّين له دوام التميّز.' },
+    design: { d: null, who: 'design', names: ['المصمّم المبتكر', 'مبدع الألعاب التعليمية', 'المبتكر الرقمي'],
+              body: 'تقديرًا لإبداعه في تصميم {اللعبة} بالاستعانة بالذكاء الاصطناعي، ونشرها في «ركن المبدعين» بمنصة الرياضيات التفاعلية ليستفيد منها زملاؤه، متمنّين له دوام الإبداع والتميّز.' },
+    lead:   { d: null, who: 'lead', names: ['القائد الملهم', 'القائد المتميّز'],
+              body: 'تقديرًا لتميّزه في قيادة {المجموعة}، وحرصه على تعاون أفرادها ودعمهم في تعلّم الرياضيات، متمنّين له دوام التوفيق والنجاح.' },
     custom: { d: null, names: ['الطالب المثالي', 'التحسّن الملحوظ', 'الجهد المتميّز', 'روح الفريق'],
               body: 'تقديرًا لتميّزه وجهوده المباركة في مادة الرياضيات خلال {الفترة} من العام الدراسي {العام}، متمنّين له دوام التوفيق والنجاح.' }
   };
@@ -3516,7 +3523,8 @@
     return (x === null || !w) ? null : x / w * 100;
   }
   function ctFmtPct(p){ var v = Math.min(100, Math.floor(p * 10 + 1e-6) / 10); return (v % 1 ? v.toFixed(1) : String(v)) + '٪'; }
-  function ctCond(){ return ctType() === 'custom' ? 'manual' : ctEl('ctCond').value; }
+  function ctWho(){ return CT_TYPES[ctType()].who || ''; } // نوع يُحدَّد طلابه تلقائيًا: مصمّمو الألعاب أو قادة المجموعات
+  function ctCond(){ return ctWho() ? 'who' : ctType() === 'custom' ? 'manual' : ctEl('ctCond').value; }
   // ----- الترتيب: أعلى N طالبًا في كل فصل أو في جميع الفصول -----
   // المقياس: عدد المشاركات اليومية في المشاركة، والنسبة في غيرها. التعادل يأخذ المركز نفسه.
   var CT_CLASSES = ['3-1', '3-2', '3-3', '3-4'];
@@ -3525,7 +3533,7 @@
   function ctSecOf(cid){ var n = parseInt(String(cid).split('-')[1], 10); return CT_SEC[n - 1] || String(n || ''); }
   function ctClassName(cid){ var o = ctEl('ctClass').querySelector('option[value="' + cid + '"]'); return o ? o.textContent : cid; }
   function ctMetric(s){ return ctType() === 'part' ? s._pts : ctPct(s); }
-  function ctNeedAll(){ return ctCond() === 'top' && ctEl('ctTopScope').value !== 'this'; }
+  function ctNeedAll(){ return !!ctWho() || ctCond() === 'top' && ctEl('ctTopScope').value !== 'this'; }
   function ctMulti(){ return ctNeedAll() && CT_CLASSES.every(function(c){ return ctAllPer === ctEl('ctPeriod').value && ctAll[c]; }); }
   function ctPool(){
     if (!ctData) return [];
@@ -3541,8 +3549,54 @@
       arr.forEach(function(s, i){ s._rank = (i && ctMetric(s) === ctMetric(arr[i - 1])) ? arr[i - 1]._rank : i + 1; });
     });
   }
+  // ----- مصمّمو الألعاب (js/projects.js) وقادة المجموعات (ورقة المجموعات) -----
+  var ctLeads = null, ctMissing = [];
+  function ctNorm(n){
+    return String(n || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/[^\u0621-\u064A ]/g, ' ').replace(/(^| )عبد +/g, '$1عبد').trim().split(/ +/);
+  }
+  // الاسم المنشور مختصر: يطابق الطالبَ الذي في فصله، والاسم الأول نفسه، وبقية الكلمات كلها في اسمه الكامل
+  function ctMarkWho(){
+    ctMissing = [];
+    var pool = ctPool();
+    pool.forEach(function(s){ s._games = []; s._group = ''; });
+    if (ctWho() === 'design') (window.STUDENT_PROJECTS || []).forEach(function(p){
+      var c = ctNorm(p.creator), m = /[٠-٩0-9]\s*$/.exec(p.classLabel || '');
+      var sec = m ? String('٠١٢٣٤٥٦٧٨٩'.indexOf(m[0].trim()) >= 0 ? '٠١٢٣٤٥٦٧٨٩'.indexOf(m[0].trim()) : m[0].trim()) : '';
+      var hit = pool.filter(function(s){
+        var f = ctNorm(s.name);
+        return (!sec || String(s._cls).split('-')[1] === sec) && f[0] === c[0] && c.every(function(w){ return f.indexOf(w) >= 0; });
+      });
+      if (hit.length === 1) hit[0]._games.push(p.title); else ctMissing.push(p.creator + ' («' + p.title + '»)');
+    });
+    if (ctWho() === 'lead') pool.forEach(function(s){ s._group = (ctLeads && ctLeads[s._cls + '|' + s.id]) || ''; });
+  }
+  function ctFetchLeads(){
+    if (ctWho() !== 'lead' || ctLeads) return Promise.resolve();
+    var out = {};
+    return Promise.all(CT_CLASSES.map(function(cid){
+      return ctGet('getGroups', cid).then(function(r){
+        var d = r && r.data ? JSON.parse(r.data) : null;
+        ((d && d.groups) || []).forEach(function(g){
+          (g.m || []).forEach(function(m){ if (!m.cu && String(m.role || '').trim() === 'قائد') out[cid + '|' + m.id] = String(g.name || '').trim(); });
+        });
+      });
+    })).then(function(){ ctLeads = out; });
+  }
+  function ctGameText(s){
+    var g = (s && s._games) || [];
+    if (!g.length) return s ? 'لعبة تعليمية' : 'لعبة «اسم اللعبة»';
+    if (g.length === 1) return 'لعبة ' + ctQuote(g[0].replace(/^لعبة /, ''));
+    return (g.length === 2 ? 'لعبتي ' : 'ألعاب ') + g.map(function(x){ return ctQuote(x.replace(/^لعبة /, '')); }).join(' و');
+  }
+  function ctQuote(x){ return '«' + x + '»'; }
+  function ctGroupText(s){
+    var g = s ? s._group : 'اسم المجموعة';
+    return g ? 'مجموعة ' + ctQuote(g.replace(/^مجموعة /, '')) : 'مجموعته';
+  }
   function ctPass(s){
     var c = ctCond();
+    if (c === 'who') return ctWho() === 'design' ? !!(s._games && s._games.length) : !!s._group;
     if (c === 'manual') return false;
     if (c === 'top') return !!s._rank && s._rank <= (ctNum('ctTopN') || 3);
     var p = ctPct(s), a = ctNum('ctMin'), e = 1e-9;
@@ -3563,7 +3617,7 @@
   function ctChecked(){ return ctOrdered().filter(function(s){ return ctSel[s.id]; }); }
   function ctRefilter(){
     return ctEnsureAll().then(function(){
-      ctSel = {}; ctShareFiles = null; ctRank();
+      ctSel = {}; ctShareFiles = null; ctRank(); ctMarkWho();
       ctPool().forEach(function(s){ if (ctPass(s)) ctSel[s.id] = true; });
       ctRender();
     }).catch(function(err){ ctMsg('تعذّر تحميل الفصول: ' + err.message); });
@@ -3571,7 +3625,7 @@
 
   // ----- واجهة النافذة -----
   function ctUi(){
-    var custom = ctType() === 'custom', c = ctCond(), st = ctStyle();
+    var custom = ctType() === 'custom' || !!ctWho(), c = ctCond(), st = ctStyle();
     ctEl('ctCondBox').style.display = custom ? 'none' : '';
     ctEl('ctMinL').style.display = (c === 'manual' || c === 'top') ? 'none' : '';
     ctEl('ctMaxL').style.display = c === 'range' ? '' : 'none';
@@ -3636,7 +3690,12 @@
     ctEl('ctPrintSel').textContent = '🖨 طباعة المحدَّدين (' + n + ')';
     var info = '';
     if (ctData){
-      if (ctCond() === 'manual') info = 'حدّد الطلاب بنفسك — ' + tot + ' طالب';
+      if (ctWho()){
+        var wn = ctPool().filter(ctPass).length;
+        info = ctWho() === 'design' ? wn + ' طالب نُشرت له لعبة في ركن المبدعين' : (wn ? wn + ' قائد مجموعة. أزل التحديد عمّن لا تريد تكريمه الآن' : 'لا يوجد طالب بدور «قائد» في مجموعات المنصة المحفوظة');
+        if (ctMissing.length) info += ' — ⚠ لم أجد في القوائم: ' + ctMissing.join('، ');
+      }
+      else if (ctCond() === 'manual') info = 'حدّد الطلاب بنفسك — ' + tot + ' طالب';
       else {
         var m = ctPool().filter(ctPass).length;
         info = m + ' طالب يطابقون الشرط من ' + tot;
@@ -3670,7 +3729,8 @@
     }
     var p = ctPct(s), pc = document.createElement('span');
     pc.className = 'pct';
-    pc.textContent = !CT_TYPES[ctType()].d ? '' : ((ctCond() === 'top' && s._rank ? '#' + s._rank + ' ' : '')
+    if (ctPass(s) && ctWho()){ pc.style.minWidth = '0'; pc.style.maxWidth = '150px'; pc.style.fontSize = '11px'; }
+    pc.textContent = !CT_TYPES[ctType()].d ? (ctWho() === 'design' ? (s._games || []).join('، ') : (s._group || '')) : ((ctCond() === 'top' && s._rank ? '#' + s._rank + ' ' : '')
       + (ctType() === 'part' ? (s._pts === null || s._pts === undefined ? '—' : s._pts + ' مشاركة') : (p === null ? '—' : ctFmtPct(p))));
     if (ctType() === 'part') pc.style.minWidth = '74px';
     row.appendChild(lb); row.appendChild(pc);
@@ -3690,7 +3750,7 @@
     var box = ctEl('ctList');
     box.innerHTML = '';
     if (ctData){
-      ctRank();
+      ctRank(); ctMarkWho();
       var all = ctOrdered(), manual = ctCond() === 'manual';
       var match = manual ? all : all.filter(ctPass), rest = manual ? [] : all.filter(function(s){ return !ctPass(s); });
       match.forEach(function(s){ box.appendChild(ctRow(s)); });
@@ -3795,13 +3855,15 @@
       period: ctPeriodName(), year: ctEl('ctYear').value.trim(),
       grade: ctEl('ctGrade').value, sec: ctSecOf(s && s._cls ? s._cls : ctEl('ctClass').value),
       pts: s ? (s._pts === null || s._pts === undefined ? '' : String(s._pts)) : '87',
-      rank: s ? (s._rank ? (CT_ORD[s._rank - 1] || String(s._rank)) : '') : 'الأول'
+      rank: s ? (s._rank ? (CT_ORD[s._rank - 1] || String(s._rank)) : '') : 'الأول',
+      game: ctGameText(s), group: ctGroupText(s)
     };
   }
   function ctFill(t, v){
     return String(t || '').replace(/\{الاسم\}/g, v.name).replace(/\{الشهادة\}/g, v.cert).replace(/\{النسبة\}/g, v.pct)
       .replace(/\{الفترة\}/g, v.period).replace(/\{العام\}/g, v.year)
       .replace(/\{الصف\}/g, v.grade || '').replace(/\{الفصل\}/g, v.sec || '').replace(/\{المشاركات\}/g, v.pts || '').replace(/\{المركز\}/g, v.rank || '')
+      .replace(/\{اللعبة\}/g, v.game || '').replace(/\{المجموعة\}/g, v.group || '')
       .replace(/[ \t]{2,}/g, ' ');
   }
   function ctOpts(s){
@@ -4060,9 +4122,9 @@
   function ctEnsureAll(){
     if (!ctData || !ctNeedAll()) return Promise.resolve();
     var per = ctEl('ctPeriod').value, miss = CT_CLASSES.filter(function(c){ return !(ctAllPer === per && ctAll[c]); });
-    if (!miss.length) return Promise.resolve();
+    if (!miss.length && !(ctWho() === 'lead' && !ctLeads)) return Promise.resolve();
     ctMsg('جاري تحميل جميع الفصول...');
-    return Promise.all(miss.map(ctFetchClass)).then(function(){ ctMsg(''); });
+    return Promise.all(miss.map(ctFetchClass).concat([ctFetchLeads()])).then(function(){ ctMsg(''); });
   }
   function ctLoad(){
     var my = ++ctReq;
@@ -4089,7 +4151,7 @@
     ctEl('ctPeriod').value = (mode === 'fin') ? '2' : '1';
     if (!ctEl('ctDate').value) ctEl('ctDate').value = ctHijri();
     ctOnlyId = (onlyId === undefined || onlyId === null) ? null : onlyId;
-    ctAll = {}; ctAllPer = null; // بيانات جديدة في كل فتح
+    ctAll = {}; ctAllPer = null; ctLeads = null; // بيانات جديدة في كل فتح
     ctModal.classList.add('open');
     ctUi();
     ctDesignsUi();

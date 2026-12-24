@@ -223,5 +223,22 @@ window.STUDENT_PROJECTS = [
     featured: false,
     published: '2026-12',
     rating: [2, 3, 5, 3, 2]
+  },
+  {
+    id: 'sp_13',
+    title: 'مهندس الصاروخ',
+    creator: 'جاد محمد ببيلي',
+    group: 'ابن الهيثم',
+    groupRole: 'قائد',
+    classLabel: 'الصف الثالث المتوسط / ٣',
+    topic: 'الفصل ٥: أنظمة المعادلات الخطية — مرتبطة بالدرس ٥-٤',
+    lessons: ['c5_l4'],
+    desc: 'ساعد المهندس سالم على إطلاق صاروخه بالحذف باستعمال الضرب: اختر عدد الضرب، واضرب كل الحدود، ثم حل النظام. ١٠ أسئلة تتغير كل مرة.',
+    path: 'projects/sp_13/index.html',
+    icon: '🚀',
+    color: '#2457d6',
+    featured: false,
+    published: '2026-12',
+    rating: [2, 3, 5, 3, 2]
   }
 ];

@@ -41,7 +41,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_01/index.html',
     icon: '🔐',
     color: '#285e5a',
-    featured: true,
     published: '2026-11',
     rating: [1, 2, 5, 3, 2]
   },
@@ -56,7 +55,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_02/index.html',
     icon: '🎯',
     color: '#4f46e5',
-    featured: false,
     published: '2026-11',
     rating: [1, 3, 5, 3, 2]
   },
@@ -71,7 +69,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_03/index.html',
     icon: '🏰',
     color: '#0369a1',
-    featured: false,
     published: '2026-11',
     rating: [1, 2, 5, 3, 2]
   },
@@ -86,7 +83,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_04/index.html',
     icon: '🚀',
     color: '#4c1d95',
-    featured: false,
     published: '2026-11',
     rating: [1, 2, 5, 3, 2]
   },
@@ -101,7 +97,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_05/index.html',
     icon: '🏆',
     color: '#1d4ed8',
-    featured: false,
     published: '2026-12',
     rating: [1, 1, 5, 3, 2]
   },
@@ -118,7 +113,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_06/index.html',
     icon: '🔬',
     color: '#0f766e',
-    featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
   },
@@ -135,7 +129,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_07/index.html',
     icon: '🧪',
     color: '#0e7490',
-    featured: false,
     published: '2026-12',
     rating: [1, 4, 5, 3, 2]
   },
@@ -152,7 +145,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_08/index.html',
     icon: '💬',
     color: '#2563eb',
-    featured: false,
     published: '2026-12',
     rating: [3, 3, 5, 3, 2]
   },
@@ -169,7 +161,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_09/index.html',
     icon: '🧠',
     color: '#39216e',
-    featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
   },
@@ -186,7 +177,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_10/index.html',
     icon: '👑',
     color: '#4f28c7',
-    featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
   },
@@ -203,7 +193,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_11/index.html',
     icon: '📡',
     color: '#0369a1',
-    featured: false,
     published: '2026-12',
     rating: [1, 3, 5, 3, 2]
   },
@@ -220,7 +209,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_12/index.html',
     icon: '📰',
     color: '#0f766e',
-    featured: false,
     published: '2026-12',
     rating: [2, 3, 5, 3, 2]
   },
@@ -237,7 +225,6 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_13/index.html',
     icon: '🚀',
     color: '#2457d6',
-    featured: false,
     published: '2026-12',
     rating: [2, 3, 5, 3, 2]
   }

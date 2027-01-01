@@ -8,6 +8,10 @@
    rating: [الابتكار، طريقة اللعب، صحة الرياضيات، سلامة اللعبة، تعلّم الزميل]  — ودرجة الذكاء الاصطناعي تُحسب تلقائياً.
    ai: درجة لكل من استخدمه، والثانية لمن تميّز في ٣ معايير على الأقل، منها الابتكار أو طريقة اللعب.
    good = أقل درجة يُعدّ بها المعيار «مميزاً». */
+/* اللعب في الحصة (قبل التسجيل في المنصة): cls: [عدد الطلاب الذين لعبوها، متوسط تقييمهم من ٥].
+   جمعها المعلم من أوراق الطلاب، وهي تقريبية وإجمالية. ولا تُكتب هنا أسماء الطلاب ولا تقييم طالب بعينه.
+   وقد تدخلها المجاملة بين الأصدقاء، فعدد من لعبها أهم من نجومها.
+   التقييم العام من ٥ = نصفه تقييم الطلاب (الحصة مع المنصة، كل طالب بصوت)، ونصفه ميزان الإبداع ÷ ٤. القاعدة واحدة لكل الألعاب. */
 window.MIZAN = {
   items: [
     { icon: '💡', name: 'الابتكار', max: 4, good: 3, ask: 'هل للرياضيات في لعبتك استعمال حقيقي؟ في الحياة اليومية أو الفيزياء أو غيرها.' },
@@ -44,7 +48,8 @@ window.STUDENT_PROJECTS = [
     icon: '🔐',
     color: '#285e5a',
     published: '2026-11',
-    rating: [1, 2, 5, 3, 2]
+    rating: [1, 2, 5, 3, 2],
+    cls: [19, 4.2]
   },
   {
     id: 'sp_02',
@@ -60,7 +65,8 @@ window.STUDENT_PROJECTS = [
     icon: '🎯',
     color: '#4f46e5',
     published: '2026-11',
-    rating: [1, 3, 5, 3, 2]
+    rating: [1, 3, 5, 3, 2],
+    cls: [16, 4.1]
   },
   {
     id: 'sp_03',
@@ -76,7 +82,8 @@ window.STUDENT_PROJECTS = [
     icon: '🏰',
     color: '#0369a1',
     published: '2026-11',
-    rating: [1, 2, 5, 3, 2]
+    rating: [1, 2, 5, 3, 2],
+    cls: [21, 4.1]
   },
   {
     id: 'sp_04',
@@ -92,7 +99,8 @@ window.STUDENT_PROJECTS = [
     icon: '🚀',
     color: '#4c1d95',
     published: '2026-11',
-    rating: [1, 2, 5, 3, 2]
+    rating: [1, 2, 5, 3, 2],
+    cls: [13, 4]
   },
   {
     id: 'sp_05',
@@ -108,7 +116,8 @@ window.STUDENT_PROJECTS = [
     icon: '🏆',
     color: '#1d4ed8',
     published: '2026-12',
-    rating: [1, 1, 5, 3, 2]
+    rating: [1, 1, 5, 3, 2],
+    cls: [16, 4.9]
   },
   {
     id: 'sp_06',
@@ -124,7 +133,8 @@ window.STUDENT_PROJECTS = [
     icon: '🔬',
     color: '#0f766e',
     published: '2026-12',
-    rating: [1, 3, 5, 3, 2]
+    rating: [1, 3, 5, 3, 2],
+    cls: [12, 4.7]
   },
   {
     id: 'sp_07',
@@ -140,7 +150,8 @@ window.STUDENT_PROJECTS = [
     icon: '🧪',
     color: '#0e7490',
     published: '2026-12',
-    rating: [1, 4, 5, 3, 2]
+    rating: [1, 4, 5, 3, 2],
+    cls: [13, 3.9]
   },
   {
     id: 'sp_08',
@@ -156,7 +167,8 @@ window.STUDENT_PROJECTS = [
     icon: '💬',
     color: '#2563eb',
     published: '2026-12',
-    rating: [3, 3, 5, 3, 2]
+    rating: [3, 3, 5, 3, 2],
+    cls: [15, 3.8]
   },
   {
     id: 'sp_09',
@@ -172,7 +184,8 @@ window.STUDENT_PROJECTS = [
     icon: '🧠',
     color: '#39216e',
     published: '2026-12',
-    rating: [1, 3, 5, 3, 2]
+    rating: [1, 3, 5, 3, 2],
+    cls: [12, 4]
   },
   {
     id: 'sp_10',
@@ -188,7 +201,8 @@ window.STUDENT_PROJECTS = [
     icon: '👑',
     color: '#4f28c7',
     published: '2026-12',
-    rating: [1, 3, 5, 3, 2]
+    rating: [1, 3, 5, 3, 2],
+    cls: [11, 4.1]
   },
   {
     id: 'sp_11',
@@ -204,7 +218,8 @@ window.STUDENT_PROJECTS = [
     icon: '📡',
     color: '#0369a1',
     published: '2026-12',
-    rating: [1, 3, 5, 3, 2]
+    rating: [1, 3, 5, 3, 2],
+    cls: [13, 4]
   },
   {
     id: 'sp_12',
@@ -220,7 +235,8 @@ window.STUDENT_PROJECTS = [
     icon: '📰',
     color: '#0f766e',
     published: '2026-12',
-    rating: [2, 3, 5, 3, 2]
+    rating: [2, 3, 5, 3, 2],
+    cls: [8, 3.9]
   },
   {
     id: 'sp_13',
@@ -236,7 +252,8 @@ window.STUDENT_PROJECTS = [
     icon: '🚀',
     color: '#2457d6',
     published: '2026-12',
-    rating: [2, 3, 5, 3, 2]
+    rating: [2, 3, 5, 3, 2],
+    cls: [18, 4.1]
   },
   {
     id: 'sp_14',
@@ -251,6 +268,8 @@ window.STUDENT_PROJECTS = [
     path: 'projects/sp_14/index.html',
     icon: '⚔️',
     color: '#4c1d95',
-    published: '2027-01'
+    published: '2027-01',
+    rating: [1, 3, 5, 3, 2],
+    cls: [26, 4.1]
   }
 ];

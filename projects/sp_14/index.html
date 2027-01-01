@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>أبطال المعادلات</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#0b0b23;color:#fff;font-family:Tahoma,"Segoe UI",sans-serif;display:flex;justify-content:center}
+#app{width:100%;max-width:480px;height:100%;height:100dvh;display:flex;flex-direction:column;padding:8px;gap:8px}
+.hud{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px}
+.hud b{color:#ffe14d}
+#hearts{color:#ff4d6d;font-size:20px;letter-spacing:3px}
+#snd{background:none;border:2px solid #55558a;color:#fff;font:inherit;padding:2px 8px;cursor:pointer}
+#field{flex:1;min-height:220px;position:relative;overflow:hidden;border:4px solid #4cc9f0;box-shadow:0 0 0 4px #1d1d4d;
+  background:radial-gradient(#fff 1px,transparent 1.5px) 0 0/47px 53px,radial-gradient(#8ecae6 1px,transparent 1.5px) 19px 31px/71px 67px,#05051a}
+#ground{position:absolute;bottom:0;left:0;right:0;height:22px;background:repeating-linear-gradient(90deg,#c1440e 0 22px,#8f2d0a 22px 25px)}
+#pile{position:absolute;bottom:22px;left:0;right:0;display:flex;flex-wrap:wrap-reverse;justify-content:center;gap:2px}
+#pile i{width:44px;height:14px;background:#6c6c8a;border:2px solid #9a9ab5}
+#block{position:absolute;left:8%;right:8%;top:0;background:#1f1f5c;border:4px solid #ffe14d;box-shadow:5px 5px 0 #000;padding:10px 6px}
+#block.boom{animation:boom .45s forwards}
+#block.shake{animation:shake .3s}
+@keyframes boom{40%{transform:scale(1.15);background:#38b000}100%{transform:scale(0);opacity:0}}
+@keyframes shake{25%{translate:-9px 0}75%{translate:9px 0}}
+.eq{display:flex;justify-content:center;gap:8px;font-size:clamp(20px,6.4vw,28px);font-weight:700;line-height:1.7;white-space:nowrap}
+#hint{min-height:44px;text-align:center;font-size:14px;color:#ffe14d;line-height:1.5;display:flex;align-items:center;justify-content:center}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:6px}
+.pad{font:700 19px Tahoma,sans-serif;color:#fff;border:0;padding:14px 4px;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.55);text-shadow:2px 2px 0 rgba(0,0,0,.45)}
+.pad:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.55)}
+.pad:disabled{opacity:.25;cursor:default}
+.pad small{display:block;font-size:11px;font-weight:400;opacity:.8}
+#m0{background:#2b9348}#m1{background:#d00000}#m2{background:#7b2cbf}#m3{background:#0077b6}
+#over{position:fixed;inset:0;background:rgba(5,5,26,.94);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#over[hidden]{display:none}
+.card{width:100%;max-width:440px;border:4px solid #4cc9f0;background:#14143a;padding:18px;text-align:center;margin:auto}
+.card h1{color:#ffe14d;font-size:28px;text-shadow:3px 3px 0 #d00000;margin-bottom:10px}
+.card h2{color:#ffe14d;font-size:20px;margin-bottom:8px}
+.card p{line-height:1.8;font-size:15px;margin:6px 0}
+.rule{border:2px dashed #55558a;padding:8px;margin:10px 0;line-height:2;font-size:14px;text-align:right}
+.go{font:700 19px Tahoma,sans-serif;background:#ffe14d;color:#111;border:0;padding:12px 34px;margin-top:8px;box-shadow:0 5px 0 #a8890a;cursor:pointer}
+.big{font-size:44px;font-weight:700;color:#ffe14d}
+.go.alt{background:#c9c9e8;box-shadow:0 5px 0 #6c6c8a}
+.step{color:#9a9ab5;font-size:13px}
+.tag{display:inline-block;color:#fff;padding:4px 18px}
+.box{background:#1f1f5c;border:3px solid #55558a;padding:6px 4px;margin:6px 0}
+.box.res{border-color:#ffe14d}
+.mark{display:inline-flex;gap:4px;padding:0 7px;border-radius:6px;box-shadow:0 0 0 2px #fff}
+.c0{background:#2b9348}.c1{background:#d00000}.c2{background:#7b2cbf}.c3{background:#0077b6}
+.warn{font-size:13px;color:#ffb3c1}
+@media (prefers-reduced-motion:reduce){#block.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud">
+    <span id="hearts" aria-label="الأرواح"></span>
+    <span>النظام <b id="num">١</b> من <b>١٥</b></span>
+    <span>النقاط <b id="pts">٠</b></span>
+    <button id="snd" type="button">🔊</button>
+  </div>
+  <div id="field"><div id="pile"></div><div id="ground"></div><div id="block" hidden></div></div>
+  <div id="hint" aria-live="polite"></div>
+  <div class="pads">
+    <button class="pad" id="m0" type="button">➕ الجمع<small>مفتاح ١</small></button>
+    <button class="pad" id="m1" type="button">➖ الطرح<small>مفتاح ٢</small></button>
+    <button class="pad" id="m2" type="button">✖️ الضرب<small>مفتاح ٣</small></button>
+    <button class="pad" id="m3" type="button">🔁 التعويض<small>مفتاح ٤</small></button>
+  </div>
+</div>
+<div id="over"></div>
+<script>
+(function () {
+"use strict";
+var TOTAL = 15, NAMES = ["الجمع", "الطرح", "الضرب", "التعويض"];
+var $ = function (s) { return document.querySelector(s); };
+var block = $("#block"), field = $("#field"), over = $("#over"), hint = $("#hint");
+var pads = [0, 1, 2, 3].map(function (i) { return $("#m" + i); });
+var G = null, last = 0, muted = false, ac = null;
+
+function num(n) { return String(n).replace(/\./, "٫").replace(/\d/g, function (d) { return "٠١٢٣٤٥٦٧٨٩"[d]; }); }
+function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(0, i), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+/* ---------- توليد الأنظمة: كل نظام له طريقة مثلى واحدة ---------- */
+function term(c, v, first) {
+  var sign = c < 0 ? "−" : (first ? "" : "+"), k = Math.abs(c);
+  return (sign ? "<span>" + sign + "</span>" : "") + "<span>" + (k === 1 ? "" : num(k)) + v + "</span>";
+}
+function val(n) { return "<span>" + (n < 0 ? "−" : "") + num(Math.abs(n)) + "</span>"; }
+function line(a, b, c, sw) {
+  var p = sw ? term(b, "ص", true) + term(a, "س") : term(a, "س", true) + term(b, "ص");
+  return '<div class="eq">' + p + "<span>=</span>" + val(c) + "</div>";
+}
+function two(list, a, b) { var x, y; do { x = rnd(a, b); y = rnd(a, b); } while (list(x, y)); return [x, y]; }
+
+function make(type) {
+  var x = rnd(1, 6), y = rnd(1, 6), e1, e2, why, sw = Math.random() < .5;
+  function eq(a, b) { return line(a, b, a * x + b * y); }
+  if (type === 0 || type === 1) {
+    var k = rnd(2, 5), p = two(function (m, n) { return m === n; }, 2, 7);
+    var k2 = type === 0 ? -k : k;
+    /* المتغير المشترك س أو ص */
+    e1 = sw ? eq(k, p[0]) : eq(p[0], k);
+    e2 = sw ? eq(k2, p[1]) : eq(p[1], k2);
+    var v = sw ? "س" : "ص";
+    why = type === 0 ? "معاملا " + v + " متعاكسان، فالجمع يحذف " + v + " مباشرة."
+                     : "معاملا " + v + " متساويان، فالطرح يحذف " + v + " مباشرة.";
+  } else if (type === 2) {
+    var a, b, c, d;
+    do {
+      a = rnd(2, 7); c = rnd(2, 7); b = rnd(2, 7); d = rnd(2, 7) * (Math.random() < .5 ? -1 : 1);
+    } while (a === c || b === Math.abs(d) || a * d - b * c === 0);
+    e1 = eq(a, b); e2 = eq(c, d);
+    why = "لا معامل متساوٍ ولا متعاكس ولا متغير معزول، فنضرب أولاً لنجعل معاملين متساويين.";
+  } else {
+    var m, q, r;
+    /* sw: المعزول س = م ص + ن، وإلا ص = م س + ن */
+    var lone = sw ? x : y, given = sw ? y : x;
+    do { m = rnd(2, 4); q = rnd(2, 6); r = rnd(2, 6); } while (lone - m * given === 0);
+    var n = lone - m * given;
+    var iso = '<div class="eq"><span>' + (sw ? "س" : "ص") + "</span><span>=</span><span>" + num(m) + (sw ? "ص" : "س") +
+      "</span><span>" + (n < 0 ? "−" : "+") + "</span><span>" + num(Math.abs(n)) + "</span></div>";
+    e1 = iso; e2 = eq(q, r);
+    why = (sw ? "س" : "ص") + " معزول جاهز، فنعوّض عنه في المعادلة الأخرى.";
+  }
+  if (Math.random() < .5) { var t = e1; e1 = e2; e2 = t; }
+  return { type: type, html: e1 + e2, why: why };
+}
+var HINTS = "قارن معاملي المتغير نفسه: متعاكسان؟ متساويان؟ وهل يوجد متغير معزول؟";
+
+/* ---------- الصوت ---------- */
+function beep(freqs, dur) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach(function (f, i) {
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * dur;
+      o.type = "square"; o.frequency.value = f; g.gain.value = .05;
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur);
+    });
+  } catch (e) {}
+}
+
+/* ---------- اللعب ---------- */
+function hud() {
+  $("#hearts").textContent = "♥".repeat(G.lives) + "♡".repeat(3 - G.lives);
+  $("#num").textContent = num(Math.min(G.i + 1, TOTAL));
+  $("#pts").textContent = num(G.pts);
+}
+function start() {
+  var types = shuffle([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3]);
+  G = { deck: types.map(make), i: 0, lives: 3, pts: 0, tries: 0, y: 0, live: false, miss: [0, 0, 0, 0], done: false };
+  $("#pile").innerHTML = ""; over.hidden = true; next();
+}
+function next() {
+  if (G.lives <= 0 || G.i >= TOTAL) return finish();
+  var q = G.deck[G.i];
+  G.tries = 0; G.y = 0; G.live = true;
+  G.dur = 16 - 7 * (G.i / (TOTAL - 1)); /* ثوانٍ: من ١٦ إلى ٩ */
+  block.className = ""; block.innerHTML = q.html; block.hidden = false; block.style.top = "0px";
+  hint.textContent = "";
+  pads.forEach(function (p) { p.disabled = false; });
+  hud();
+}
+function frame(t) {
+  var dt = Math.min((t - last) / 1000, .1); last = t;
+  if (G && G.live) {
+    var max = field.clientHeight - block.offsetHeight - 30;
+    G.y += dt / (G.dur * (G.tries ? 1.5 : 1));
+    block.style.top = Math.max(0, Math.min(1, G.y) * max) + "px";
+    if (G.y >= 1) lose("وصل النظام إلى الأرض!");
+  }
+  requestAnimationFrame(frame);
+}
+function answer(i) {
+  if (!G || !G.live || pads[i].disabled) return;
+  var q = G.deck[G.i];
+  if (i === q.type) {
+    G.live = false; G.pts += G.tries ? .5 : 1; G.i++;
+    block.classList.add("boom"); hint.textContent = "✔ " + q.why; beep([523, 659, 784], .08); hud();
+    pads.forEach(function (p) { p.disabled = true; });
+    setTimeout(next, 1300);
+  } else {
+    if (!G.tries) {
+      G.tries = 1; pads[i].disabled = true; hint.textContent = "💡 " + HINTS; beep([200], .18);
+      block.classList.remove("shake"); void block.offsetWidth; block.classList.add("shake");
+    } else lose("ليست هذه الطريقة.");
+  }
+}
+function lose(msg) {
+  var q = G.deck[G.i];
+  G.live = false; G.lives--; G.miss[q.type]++; G.i++;
+  beep([220, 165, 110], .14); $("#pile").insertAdjacentHTML("beforeend", "<i></i><i></i><i></i>"); block.hidden = true; hud();
+  over.innerHTML = '<div class="card"><h2>' + msg + "</h2>" + q.html + "<p>الأمثل: <b>" + NAMES[q.type] + "</b></p><p>" + q.why +
+    '</p><button type="button" class="go" id="cont">متابعة</button></div>';
+  over.hidden = false;
+  $("#cont").onclick = function () { over.hidden = true; next(); };
+}
+function finish() {
+  G.live = false; G.done = true; block.hidden = true;
+  var score = Math.round(G.pts / TOTAL * 5), worst = G.miss.indexOf(Math.max.apply(null, G.miss));
+  over.innerHTML = '<div class="card"><h2>' + (G.lives > 0 ? "🏆 أنقذت المدينة!" : "انتهت الأرواح") + '</h2><div class="big">' + num(score) +
+    " من ٥</div><p>نقاطك " + num(G.pts) + " من ١٥</p>" + (G.miss[worst] ? "<p>تدرّب أكثر على: <b>" + NAMES[worst] + "</b></p>" : "") +
+    '<button type="button" class="go" id="again">العب من جديد</button></div>';
+  over.hidden = false;
+  $("#again").onclick = start;
+  beep([392, 523, 659, 784], .12);
+  if (window.parent !== window) window.parent.postMessage({ type: "PROJECT_COMPLETE", score: score }, location.origin);
+}
+function home() {
+  over.innerHTML = '<div class="card"><h1>⚔️ أبطال المعادلات</h1><p>الأنظمة تسقط على المدينة! اختر <b>الطريقة الأمثل</b> قبل أن يصل النظام إلى الأرض.</p>' +
+    '<p>١٥ نظاماً و٣ أرواح، والسرعة تزيد.</p><button type="button" class="go" id="learn">📘 تعلّم أولاً</button><br>' +
+    '<button type="button" class="go alt" id="go">ابدأ اللعب ▶</button></div>';
+  over.hidden = false;
+  $("#learn").onclick = function () { lesson(0); };
+  $("#go").onclick = start;
+}
+
+/* ---------- فقرة تعلّم: الحد المهم ملوّن بلون زر طريقته ---------- */
+var LESSONS = [
+  { m: 0, t: "➕ الجمع", look: "معاملا المتغير نفسه <b>متعاكسان</b>: العدد نفسه والإشارة مختلفة.",
+    eq: [["٣س", "*+٢ص", "=", "١٢"], ["٥س", "*−٢ص", "=", "٤"]], act: "نجمع المعادلتين فيختفي ص:", res: ["٨س", "=", "١٦"],
+    err: "لا تطرح هنا: الطرح يعطي ٤ص ولا يختفي ص." },
+  { m: 1, t: "➖ الطرح", look: "معاملا المتغير نفسه <b>متساويان</b>: العدد نفسه والإشارة نفسها.",
+    eq: [["*٤س", "+", "٣ص", "=", "١٧"], ["*٤س", "+", "٥ص", "=", "٢٣"]], act: "نطرح الأولى من الثانية فيختفي س:", res: ["٢ص", "=", "٦"],
+    err: "لا تجمع هنا: الجمع يعطي ٨س ولا يختفي س." },
+  { m: 3, t: "🔁 التعويض", look: "إحدى المعادلتين تبدأ بـ <b>ص =</b> أو <b>س =</b> (متغير معزول جاهز).",
+    eq: [["*ص", "=", "*٢س − ١"], ["٣س", "+", "*٢ص", "=", "١٢"]], act: "نضع ما يساوي ص مكان ص:", res: ["٣س", "+", "*٢(٢س − ١)", "=", "١٢"],
+    err: "لا تنسَ القوس: ٢ تُضرب في الحدين معاً." },
+  { m: 2, t: "✖️ الضرب", look: "المعاملات <b>مختلفة تماماً</b>: لا متساويان ولا متعاكسان ولا متغير معزول.",
+    eq: [["*٢س", "+", "٣ص", "=", "١٢"], ["*٥س", "+", "٤ص", "=", "٢٣"]], act: "نضرب الأولى في ٥ والثانية في ٢ ليتساوى معاملا س:",
+    res: ["*١٠س", "+", "١٥ص", "=", "٦٠"], res2: ["*١٠س", "+", "٨ص", "=", "٤٦"], after: "صارا متساويين، فنطرح: ٧ص = ١٤",
+    err: "اضرب كل حدود المعادلة، والطرف الأيسر منها أيضاً." }
+];
+function row(parts, m) {
+  return '<div class="eq">' + parts.map(function (p) {
+    if (p.charAt(0) !== "*") return "<span>" + p + "</span>";
+    /* الإشارة في خانة مستقلة حتى تظهر عن يمين الحد */
+    var t = p.slice(1), inner = /^[+−]/.test(t) ? "<span>" + t.charAt(0) + "</span><span>" + t.slice(1) + "</span>" : "<span>" + t + "</span>";
+    return '<span class="mark c' + m + '">' + inner + "</span>";
+  }).join("") + "</div>";
+}
+function lesson(i) {
+  var l = LESSONS[i];
+  over.innerHTML = '<div class="card"><p class="step">تعلّم ' + num(i + 1) + " من " + num(LESSONS.length) + '</p><h2 class="tag c' + l.m + '">' + l.t + "</h2>" +
+    "<p>" + l.look + '</p><div class="box">' + row(l.eq[0], l.m) + row(l.eq[1], l.m) + "</div><p>" + l.act + '</p><div class="box res">' +
+    row(l.res, l.m) + (l.res2 ? row(l.res2, l.m) : "") + "</div>" + (l.after ? "<p>" + l.after + "</p>" : "") +
+    '<p class="warn">⚠️ ' + l.err + '</p><button type="button" class="go alt" id="prev">' + (i ? "السابق" : "رجوع") + "</button> " +
+    '<button type="button" class="go" id="nxt">' + (i < LESSONS.length - 1 ? "التالي ←" : "ابدأ اللعب ▶") + "</button></div>";
+  over.hidden = false; over.scrollTop = 0;
+  $("#prev").onclick = function () { if (i) lesson(i - 1); else home(); };
+  $("#nxt").onclick = function () { if (i < LESSONS.length - 1) lesson(i + 1); else start(); };
+}
+pads.forEach(function (p, i) { p.onclick = function () { answer(i); }; });
+document.addEventListener("keydown", function (e) {
+  var k = { "1": 0, "2": 1, "3": 2, "4": 3, "١": 0, "٢": 1, "٣": 2, "٤": 3 }[e.key];
+  if (k !== undefined) answer(k);
+});
+$("#snd").onclick = function () { muted = !muted; this.textContent = muted ? "🔇" : "🔊"; };
+home();
+requestAnimationFrame(function (t) { last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
